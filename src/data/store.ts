@@ -1,35 +1,19 @@
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_SETTINGS } from './defaults';
 import type { AppData } from './types';
 
-const KEY = 'devis-facture-v1';
+const KEY = 'cizim-v1';
 
 function initial(): AppData {
-  return {
-    version: 1,
-    projects: [],
-    clients: [],
-    documents: [],
-    settings: structuredClone(DEFAULT_SETTINGS),
-    counters: {},
-  };
+  return { version: 1, projects: [], clients: [] };
 }
 
-/** Fills in fields added in later versions so old saves keep working. */
+/** Fills in missing fields so old saves keep working. */
 export function normalize(raw: Partial<AppData>): AppData {
-  const base = initial();
-  const settings = { ...base.settings, ...(raw.settings || {}) };
-  settings.company = { ...base.settings.company, ...(raw.settings?.company || {}) };
-  if (!Array.isArray(settings.catalog) || !settings.catalog.length) settings.catalog = base.settings.catalog;
   return {
-    ...base,
-    ...raw,
     version: 1,
     projects: Array.isArray(raw.projects) ? raw.projects : [],
     clients: Array.isArray(raw.clients) ? raw.clients : [],
-    documents: Array.isArray(raw.documents) ? raw.documents : [],
-    counters: raw.counters || {},
-    settings,
+    currentProjectId: raw.currentProjectId,
   };
 }
 
@@ -84,10 +68,6 @@ export function setState(updater: (s: AppData) => AppData) {
   state = updater(state);
   persist();
   listeners.forEach((l) => l());
-}
-
-export function replaceState(next: AppData) {
-  setState(() => normalize(next));
 }
 
 const subscribe = (l: () => void) => {

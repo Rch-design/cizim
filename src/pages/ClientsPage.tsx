@@ -1,15 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../data/store';
 import { createClient, deleteClient, updateClient } from '../data/entities';
-import { computeTotals } from '../data/documents';
 import type { Client } from '../data/types';
-import { money } from '../lib/format';
 import { navigate } from '../lib/router';
 import { Modal } from '../ui/Modal';
 
 export function ClientsPage() {
   const clients = useApp((s) => s.clients);
-  const documents = useApp((s) => s.documents);
+  const projects = useApp((s) => s.projects);
   const [editing, setEditing] = useState<Client | 'new' | null>(null);
   const [query, setQuery] = useState('');
   const list = useMemo(() => {
@@ -31,8 +29,7 @@ export function ClientsPage() {
       {!clients.length && <div className="empty card">Henüz müşteri yok.</div>}
       <div className="cards">
         {list.map((c) => {
-          const docs = documents.filter((d) => d.clientId === c.id);
-          const billed = docs.filter((d) => d.type === 'facture').reduce((t, d) => t + computeTotals(d).ttc, 0);
+          const plans = projects.filter((p) => p.clientId === c.id);
           return (
             <article key={c.id} className="card item-card" onClick={() => setEditing(c)}>
               <div>
@@ -42,13 +39,13 @@ export function ClientsPage() {
                 </p>
                 <p className="muted small">
                   {[c.phone, c.email].filter(Boolean).join(' · ')}
-                  {docs.length ? ` · ${docs.length} belge · faturalanan ${money(billed)}` : ''}
+                  {plans.length ? ` · ${plans.length} plan` : ''}
                 </p>
               </div>
               <div className="row" onClick={(e) => e.stopPropagation()}>
-                {docs.map((d) => (
-                  <button key={d.id} className="chip" onClick={() => navigate('/doc/' + d.id)}>
-                    {d.number}
+                {plans.map((p) => (
+                  <button key={p.id} className="chip" onClick={() => navigate('/plans/' + p.id)}>
+                    {p.name || 'Adsız proje'}
                   </button>
                 ))}
               </div>

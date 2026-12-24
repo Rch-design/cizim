@@ -28,7 +28,7 @@ export function ProjectsPage() {
       </div>
       {!sorted.length && (
         <div className="empty card">
-          <p>Henüz plan yok. Odaları çizerek metrajı hesapla, sonra tek tıkla devis oluştur.</p>
+          <p>Henüz plan yok. Odaları çiz, metraj ve malzeme listesi otomatik hesaplansın.</p>
           <button
             className="btn primary"
             onClick={() => navigate('/plans/' + createProject({ name: 'Yeni proje' }).id)}
@@ -73,7 +73,7 @@ export function ProjectsPage() {
           );
         })}
       </div>
-      <p className="hint">Veriler yalnızca bu cihazın tarayıcısında saklanır. Ayarlar sayfasından ara sıra yedek indir.</p>
+      <p className="hint">Veriler yalnızca bu cihazın tarayıcısında saklanır. </p>
     </div>
   );
 }

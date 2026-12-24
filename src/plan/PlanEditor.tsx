@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useApp } from '../data/store';
 import { saveProject } from '../data/entities';
-import { createDevisFromPlan } from '../data/documents';
 import { navigate } from '../lib/router';
 import { fmNum, num } from '../lib/format';
 import { computeQuantities } from './calc';
@@ -36,7 +35,6 @@ export function PlanEditor({ project }: { project: Project }) {
   const [tab, setTab] = useState<Tab>('draw');
   const [dim, setDim] = useState<DimensionEdit | null>(null);
   const [err, setErr] = useState('');
-  const [devisOpen, setDevisOpen] = useState(false);
 
   /** Re-render and, when no drag is in progress, persist + record undo. */
   const run = (commit = true) => {
@@ -164,7 +162,7 @@ export function PlanEditor({ project }: { project: Project }) {
                 </label>
               </section>
 
-              <QuantitySummary q={q} onDevis={() => setDevisOpen(true)} onPrint={() => window.print()} />
+              <QuantitySummary q={q} onPrint={() => window.print()} />
 
               <section className="card">
                 <h3>Seçili oda</h3>
@@ -248,7 +246,7 @@ export function PlanEditor({ project }: { project: Project }) {
           </div>
         )}
 
-        {tab === 'qty' && <QuantityDetails m={m} q={q} run={run} onDevis={() => setDevisOpen(true)} />}
+        {tab === 'qty' && <QuantityDetails m={m} q={q} run={run} />}
         {tab === 'slope' && <SlopeCalculator waste={p.f} plateLength={p.pb} />}
       </div>
 
@@ -284,18 +282,15 @@ export function PlanEditor({ project }: { project: Project }) {
           </form>
         </Modal>
       )}
-      {devisOpen && <DevisFromPlanDialog project={p} onClose={() => setDevisOpen(false)} />}
     </div>
   );
 }
 
 function QuantitySummary({
   q,
-  onDevis,
   onPrint,
 }: {
   q: ReturnType<typeof computeQuantities>;
-  onDevis: () => void;
   onPrint: () => void;
 }) {
   return (
@@ -325,9 +320,6 @@ function QuantitySummary({
       <div className="row-end">
         <button className="btn ghost" onClick={onPrint}>
           Planı yazdır
-        </button>
-        <button className="btn primary" onClick={onDevis}>
-          Bu plandan devis oluştur
         </button>
       </div>
     </section>
@@ -441,12 +433,10 @@ function QuantityDetails({
   m,
   q,
   run,
-  onDevis,
 }: {
   m: PlanModel;
   q: ReturnType<typeof computeQuantities>;
   run: () => void;
-  onDevis: () => void;
 }) {
   const p = m.p;
   const setN = (k: 'pb' | 'sp' | 'f') => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -553,61 +543,9 @@ function QuantityDetails({
           <button className="btn ghost" onClick={() => window.print()}>
             Yazdır (PDF)
           </button>
-          <button className="btn primary" onClick={onDevis}>
-            Bu plandan devis oluştur
-          </button>
         </div>
       </section>
     </div>
-  );
-}
-
-function DevisFromPlanDialog({ project, onClose }: { project: Project; onClose: () => void }) {
-  const clients = useApp((s) => s.clients);
-  const [clientId, setClientId] = useState(project.clientId || '');
-  const [prestations, setPrestations] = useState(true);
-  const [fournitures, setFournitures] = useState(false);
-  return (
-    <Modal title="Plandan devis oluştur" onClose={onClose}>
-      <label>
-        Müşteri
-        <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-          <option value="">— Sonra seçilecek —</option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name || 'Adsız müşteri'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="checks col">
-        <label>
-          <input type="checkbox" checked={prestations} onChange={(e) => setPrestations(e.target.checked)} /> İşçilik +
-          malzeme satırları (m² bazında: doublage, cloison, tavan, yalıtım)
-        </label>
-        <label>
-          <input type="checkbox" checked={fournitures} onChange={(e) => setFournitures(e.target.checked)} /> Ayrıntılı
-          malzeme listesi (adet bazında fourniture satırları)
-        </label>
-      </div>
-      <p className="hint">Birim fiyatlar Ayarlar &gt; Fiyat listesi’nden alınır. Satırları sonra düzenleyebilirsin.</p>
-      <div className="row-end">
-        <button className="btn ghost" onClick={onClose}>
-          Vazgeç
-        </button>
-        <button
-          className="btn primary"
-          disabled={!prestations && !fournitures}
-          onClick={() => {
-            const d = createDevisFromPlan(project, { prestations, fournitures }, clientId || undefined);
-            onClose();
-            navigate('/doc/' + d.id);
-          }}
-        >
-          Devis oluştur
-        </button>
-      </div>
-    </Modal>
   );
 }
 
