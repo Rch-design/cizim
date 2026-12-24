@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../data/store';
-import { createProject, deleteProject, duplicateProject } from '../data/entities';
+import { backupJson, createProject, deleteProject, duplicateProject, mergeBackup } from '../data/entities';
 import { navigate } from '../lib/router';
 import { fmNum, trDate } from '../lib/format';
 import { computeQuantities } from '../plan/calc';
@@ -10,6 +10,28 @@ export function ProjectsPage() {
   const clients = useApp((s) => s.clients);
   const [confirm, setConfirm] = useState<string | null>(null);
   const sorted = useMemo(() => [...projects].sort((a, b) => b.updatedAt - a.updatedAt), [projects]);
+  const [msg, setMsg] = useState('');
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([backupJson()], { type: 'application/json' }));
+    a.download = `cizim-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setMsg('Yedek indirildi.');
+  };
+  const restore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const r = mergeBackup(JSON.parse(await file.text()));
+      setMsg(`Yedekten ${r.projects} plan ve ${r.clients} müşteri eklendi. Mevcut kayıtlar korunur.`);
+    } catch {
+      setMsg('Bu dosya okunamadı. Çizim yedeği (.json) seç.');
+    }
+  };
   const clientName = (id?: string) => clients.find((c) => c.id === id)?.name;
 
   return (
@@ -73,7 +95,20 @@ export function ProjectsPage() {
           );
         })}
       </div>
-      <p className="hint">Veriler yalnızca bu cihazın tarayıcısında saklanır. </p>
+      <section className="card backup">
+        <h3>Yedekleme</h3>
+        <p className="hint">Planlar ve müşteriler yalnızca bu cihazın tarayıcısında saklanır. Ara sıra yedek indir.</p>
+        <div className="row">
+          <button className="btn" onClick={download}>
+            Yedek indir
+          </button>
+          <label className="btn file-btn">
+            Yedekten geri yükle
+            <input type="file" accept=".json,application/json" onChange={restore} />
+          </label>
+        </div>
+        {msg && <p className="ok">{msg}</p>}
+      </section>
     </div>
   );
 }

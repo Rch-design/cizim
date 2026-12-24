@@ -398,6 +398,17 @@ select:disabled {
   color: #fff;
   border-color: var(--acc);
 }
+.file-btn {
+  flex-direction: row;
+  margin: 0;
+  font-size: 1rem;
+}
+.file-btn input {
+  display: none;
+}
+.backup {
+  margin-top: 18px;
+}
 .chip {
   border: 1px solid var(--line);
   background: #fff;

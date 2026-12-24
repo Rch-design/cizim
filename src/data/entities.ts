@@ -67,3 +67,22 @@ export function duplicateProject(id: string): Project | undefined {
   const copy = structuredClone(src);
   return createProject({ ...copy, id: uid('p'), name: (src.name || 'Adsız proje') + ' (kopya)', createdAt: Date.now() });
 }
+
+/** Downloadable JSON backup of all plans and clients. */
+export function backupJson(): string {
+  const { projects, clients } = getState();
+  return JSON.stringify({ app: 'cizim', version: 1, projects, clients }, null, 2);
+}
+
+/** Adds plans and clients from a backup; existing ones (same id) are kept, never overwritten. */
+export function mergeBackup(raw: unknown): { projects: number; clients: number } {
+  const v = raw as Partial<{ projects: Project[]; clients: Client[] }>;
+  if (!v || (!Array.isArray(v.projects) && !Array.isArray(v.clients))) throw new Error('format');
+  const s = getState();
+  const pIds = new Set(s.projects.map((p) => p.id));
+  const cIds = new Set(s.clients.map((c) => c.id));
+  const projects = (v.projects || []).filter((p) => p && p.id && Array.isArray(p.R) && p.R.length && !pIds.has(p.id));
+  const clients = (v.clients || []).filter((c) => c && c.id && !cIds.has(c.id));
+  setState((st) => ({ ...st, projects: [...projects, ...st.projects], clients: [...clients, ...st.clients] }));
+  return { projects: projects.length, clients: clients.length };
+}
