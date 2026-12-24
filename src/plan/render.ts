@@ -1,0 +1,241 @@
+import { cm, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
+import type { Room, Side, Stroke } from './types';
+import { SIDES } from './types';
+import { esc, fmNum } from '../lib/format';
+
+export type ViewBox = [number, number, number, number];
+
+/** Bounding box of all rooms with a margin, used as the "fit" view. */
+export function fitBase(R: Room[]): ViewBox {
+  const a = Math.min(...R.map((r) => r.x)),
+    b = Math.min(...R.map((r) => r.y)),
+    W = Math.max(...R.map((r) => r.x + r.w)) - a,
+    L = Math.max(...R.map((r) => r.y + r.l)) - b,
+    m = Math.max(W, L, 4) * 0.32;
+  return [a - m, b - m, W + 2 * m, L + 2 * m];
+}
+
+export function viewBox(base: ViewBox, z: number, px: number, py: number): ViewBox {
+  return [
+    base[0] + px + (base[2] * (1 - 1 / z)) / 2,
+    base[1] + py + (base[3] * (1 - 1 / z)) / 2,
+    base[2] / z,
+    base[3] / z,
+  ];
+}
+
+interface RenderOpts {
+  R: Room[];
+  K: Stroke[];
+  /** selected room index (-1 for none) */
+  c: number;
+  sel: Side | null;
+  vb: ViewBox;
+  /** plan units per screen pixel */
+  u: number;
+  title: string;
+  /** prefix for pattern ids, so several plans can live in one document */
+  idPrefix?: string;
+}
+
+/** Builds the inner markup of the plan SVG. */
+export function buildPlanSvg({ R, K, c, sel, vb, u, title, idPrefix = '' }: RenderOpts): string {
+  const gr = idPrefix + 'gr',
+    hx = idPrefix + 'hx';
+  const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
+  const isH = (d: Side) => d === 'A' || d === 'D';
+  let g =
+    `<defs><pattern id="${gr}" width=".5" height=".5" patternUnits="userSpaceOnUse"><path d="M.5 0H0V.5" fill="none" stroke="#d5d9dc" stroke-width="${u}"/></pattern>` +
+    `<pattern id="${hx}" width="${5 * u}" height="${5 * u}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${5 * u}" height="${5 * u}" fill="#fff"/><path d="M0 0V${5 * u}" stroke="#333" stroke-width="${2 * u}"/></pattern></defs>` +
+    `<rect x="${vb[0] - 20}" y="${vb[1] - 20}" width="${vb[2] + 40}" height="${vb[3] + 40}" fill="url(#${gr})"/>` +
+    R.map(
+      (r, i) =>
+        `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.l}" fill="#1f6f8b" fill-opacity="${i === c ? 0.12 : 0}"/>`,
+    ).join('');
+
+  const wl = (r: Room, sd: Side, sw: number, col: string) => {
+    const E = edge(r, sd),
+      h = tk(r, sd) / 2,
+      at = E[1] + out(R, r, sd);
+    return segs(R, r, sd)
+      .map(([x, y]) => {
+        const a = x - h,
+          b = y + h;
+        return `<line x1="${E[0] ? a : at}" y1="${E[0] ? at : a}" x2="${E[0] ? b : at}" y2="${E[0] ? at : b}" stroke="${col}" stroke-width="${sw}"/>`;
+      })
+      .join('');
+  };
+  for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d) + 2 * u, 'currentColor');
+  for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d), wt(R, r, d) === 'none' ? '#c4c9cc' : `url(#${hx})`);
+  if (sel && R[c]) g += wl(R[c], sel, 3 * u, '#e8710a');
+
+  for (const r of R) {
+    const ri = R.indexOf(r);
+    const pl = places(r);
+    // inner wall lengths (editable)
+    for (const d of SIDES) {
+      if (solid(R, r, d) < len(r, d) - 0.02) continue;
+      const E = edge(r, d),
+        m = (E[2] + E[3]) / 2,
+        k = isH(d) ? 1 : -1,
+        off =
+          E[1] +
+          k *
+            ((match(R, r, d).length ? tk(r, d) / 2 : 0) +
+              ((d === 'C' || d === 'B' ? 3 : 9) + (r.o.some((o) => o.s === d) ? 11 : 0)) * u),
+        X = E[0] ? m : off,
+        Y = E[0] ? off : m;
+      g += `<text data-k="w" data-r="${ri}" data-s="${d}" stroke="transparent" stroke-width="${7 * u}" pointer-events="all" x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="currentColor" ${E[0] ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(len(r, d) * 100)}</text>`;
+    }
+    // openings
+    for (const { o, s: sd, e } of pl) {
+      const T = tk(r, sd);
+      const h = e[0],
+        w = e[3] - e[2];
+      const P = (a: number, off: number): [number, number] => {
+        const k = isH(sd) ? 1 : -1;
+        const c0 = e[1] + out(R, r, sd) + k * off;
+        return h ? [a, c0] : [c0, a];
+      };
+      const ln = (p: number[], q: number[], sw: number, col?: string) =>
+        `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${col || 'currentColor'}" stroke-width="${sw}"/>`;
+      g += ln(P(e[2], 0), P(e[3], 0), T + 4 * u, '#fff') + ln(P(e[2], -T / 2), P(e[2], T / 2), 2 * u) + ln(P(e[3], -T / 2), P(e[3], T / 2), 2 * u);
+      if (o.t === 'Kapı') {
+        const hg = o.r ? e[3] : e[2],
+          A = P(hg, 0),
+          L = P(hg, w),
+          B = P(o.r ? e[2] : e[3], 0),
+          sw = (L[0] - A[0]) * (B[1] - A[1]) - (L[1] - A[1]) * (B[0] - A[0]) > 0 ? 1 : 0;
+        g += ln(A, L, 2 * u) + `<path d="M${L} A${w} ${w} 0 0 ${sw} ${B}" fill="none" stroke="currentColor" stroke-width="${u}"/>`;
+      } else for (const d of [-T / 3, T / 3]) g += ln(P(e[2], d), P(e[3], d), 1.5 * u);
+      {
+        const q = isH(sd) ? 1 : -1,
+          off = match(R, r, sd).length
+            ? e[1] + q * (T / 2 + (sd === 'C' || sd === 'B' ? 14 : 20) * u)
+            : e[1] - q * (cm(R, r, sd) / 100 + (sd === 'C' || sd === 'B' ? 9 : 3) * u),
+          door = o.t === 'Kapı',
+          m = e[2] + w * (door ? (o.r ? 0.58 : 0.42) : 0.5),
+          at = door ? e[1] + out(R, r, sd) + q * w * 0.38 : off,
+          X = h ? m : at,
+          Y = h ? at : m;
+        g += `<text x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="#1f5f9a" ${h ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(o.w * 100)}×${Math.round(o.h * 100)}</text>`;
+      }
+    }
+    // distances between openings (editable)
+    for (const sd of SIDES) {
+      const list = pl.filter((x) => x.s === sd).sort((a, b) => a.e[2] - b.e[2]);
+      if (!list.length) continue;
+      const T = tk(r, sd),
+        E = edge(r, sd);
+      let from = E[2];
+      const spans: [number, number][] = [...list.map((x): [number, number] => [x.e[2], x.e[3]]), [E[3], E[3]]];
+      spans.forEach(([a, b], j) => {
+        const gap = a - from,
+          m = (a + from) / 2,
+          k = isH(sd) ? 1 : -1,
+          off = E[1] + k * ((match(R, r, sd).length ? T / 2 : 0) + (sd === 'C' || sd === 'B' ? 3 : 9) * u),
+          X = E[0] ? m : off,
+          Y = E[0] ? off : m;
+        if (gap > 0.005)
+          g += `<text data-k="g" data-r="${ri}" data-s="${sd}" data-o="${r.o.indexOf(list[Math.min(j, list.length - 1)].o)}" data-end="${j < list.length ? '' : 1}" data-from="${from - E[2]}" stroke="transparent" stroke-width="${7 * u}" pointer-events="all" x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="#b4232a" ${E[0] ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(gap * 100)}</text>`;
+        from = Math.max(from, b);
+      });
+    }
+  }
+
+  // room labels + wall letters of the selected room
+  R.forEach((r) => {
+    const grp = R.filter((q) => q === r || joined(r, q)),
+      area = grp.reduce((t, q) => t + q.w * q.l, 0);
+    if (grp[0] !== r) return;
+    const t = (y: number, v: string) =>
+      `<text x="${r.x + r.w / 2}" y="${r.y + r.l / 2 + y * u}" text-anchor="middle" font-size="${8 * u}" fill="currentColor">${v}</text>`;
+    g += t(-3, esc(r.n)) + t(12, fmNum(area) + ' m²') + (r.pl && r.pl !== 'std' ? t(24, r.pl === 'hyd' ? 'hydro' : 'yangın') : '');
+  });
+  if (sel && R[c]) {
+    const r = R[c];
+    for (const s of SIDES) {
+      const e = edge(r, s),
+        m = (e[2] + e[3]) / 2,
+        X = e[0] ? m : e[1],
+        Y = e[0] ? e[1] : m;
+      g += `<circle cx="${X}" cy="${Y}" r="${10 * u}" fill="#fff" stroke="#1f6f8b" stroke-width="${3 * u}"/><text x="${X}" y="${Y + 4 * u}" text-anchor="middle" font-size="${8 * u}" fill="currentColor">${s}</text>`;
+    }
+  }
+
+  // exterior dimension chains
+  {
+    const half = (r: Room, d: Side) => cm(R, r, d) / 100,
+      lo = { D: Math.min(...R.map((r) => r.x - half(r, 'D'))), A: Math.min(...R.map((r) => r.y - half(r, 'A'))) },
+      hi = { B: Math.max(...R.map((r) => r.x + r.w + half(r, 'B'))), C: Math.max(...R.map((r) => r.y + r.l + half(r, 'C'))) };
+    for (const d of SIDES) {
+      const h = d === 'A' || d === 'C',
+        k = isH(d) ? -1 : 1,
+        face = d === 'A' ? lo.A : d === 'D' ? lo.D : d === 'B' ? hi.B : hi.C,
+        from = h ? lo.D : lo.A,
+        to = h ? hi.B : hi.C;
+      const cuts: number[] = [];
+      for (const r of R)
+        if (!match(R, r, d).length) {
+          const E = edge(r, d);
+          cuts.push(E[2], E[3]);
+        }
+      cuts.sort((a, b) => a - b);
+      const pts = [from];
+      for (const v of cuts) if (v - pts[pts.length - 1] > 0.25 && to - v > 0.25) pts.push(v);
+      pts.push(to);
+      const P = (a: number, o: number) => (h ? [a, face + k * o] : [face + k * o, a]),
+        ln = (a: number[], b: number[]) =>
+          `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="${u}"/>`;
+      const tw = (v: number) => {
+        const d2: Side = h ? 'B' : 'C',
+          r = R.find((r) => Math.abs(edge(r, d2)[1] - v) < 0.03 && match(R, r, d2).some(([q]) => !joined(r, q)));
+        return r ? cm(R, r, d2) / 100 : 0;
+      };
+      const Tl = h ? lo.D : lo.A,
+        il = Math.min(...R.map((r) => (h ? r.x : r.y))),
+        ih = Math.max(...R.map((r) => (h ? r.x + r.w : r.y + r.l)));
+      const mid = pts.slice(1, -1).filter((v) => v - il > 0.25 && ih - v > 0.25),
+        marks = [Tl, il],
+        lab: [number, number][] = [[il - Tl, 1]];
+      let prev = il,
+        sum = 0;
+      for (const v of mid) {
+        const t = tw(v);
+        lab.push([v - prev, 0]);
+        marks.push(v - t / 2);
+        if (t) {
+          lab.push([t, 1]);
+          marks.push(v + t / 2);
+        }
+        prev = v;
+        sum += t;
+      }
+      lab.push([ih - prev, 0], [to - ih, 1]);
+      marks.push(ih, to);
+      const chain = (m: number[], lb: [number, number][], off: number) => {
+        g += ln(P(m[0], off), P(m[m.length - 1], off));
+        for (const v of m) g += ln(P(v, off - 4 * u), P(v, off + 4 * u));
+        lb.forEach(([val, wall], i) => {
+          const [X, Y] = P((m[i] + m[i + 1]) / 2, off + (k < 0 ? 3 : 10) * u + (wall ? k * 9 * u : 0));
+          g += `<text x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="${wall ? '#b4232a' : 'currentColor'}" ${h ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(val * 100)}</text>`;
+        });
+      };
+      chain(marks, lab, 22 * u);
+      chain([Tl, to], [[to - Tl + sum, 0]], 50 * u);
+    }
+  }
+
+  for (const k of K)
+    g += `<polyline points="${k.join(' ')}" fill="none" stroke="currentColor" stroke-width="${2 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  g += `<text x="${vb[0] + vb[2] / 2}" y="${vb[1] + 16 * u}" text-anchor="middle" font-size="${13 * u}" fill="currentColor">${esc(title)}</text>`;
+  return g;
+}
+
+/** Standalone SVG string (for print), fitted to the plan. */
+export function planSvgStandalone(R: Room[], K: Stroke[], title: string, width = 720, height = 620): string {
+  const vb = fitBase(R);
+  const u = Math.max(vb[2] / width, vb[3] / height);
+  const inner = buildPlanSvg({ R, K, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" color="#222" font-family="system-ui,sans-serif" style="width:100%;height:auto;background:#fff">${inner}</svg>`;
+}
