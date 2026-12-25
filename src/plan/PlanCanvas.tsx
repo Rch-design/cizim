@@ -32,9 +32,11 @@ interface Props {
   onWallLength?: (id: string) => void;
   /** a lock was toggled (or a locked object was poked when tried=true) */
   onLock?: (locked: boolean, tried?: boolean) => void;
+  /** a press and hold picked an object up for moving */
+  onGrab?: () => void;
 }
 
-export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength, onLock }: Props) {
+export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength, onLock, onGrab }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const hold = useRef(0);
 
@@ -166,6 +168,20 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       tol = 18 * u;
     const W = m.p.W || [];
     const pan = (): Drag => ({ pan: [e.clientX, e.clientY], px: m.px, py: m.py });
+    // on touch screens an object only moves after a press and hold; a quick swipe pans the plan
+    const arm = (d: Drag): Drag => {
+      if (e.pointerType === 'mouse') return d;
+      const p = pan();
+      window.clearTimeout(hold.current);
+      hold.current = window.setTimeout(() => {
+        if (m.drag !== p) return;
+        m.drag = d;
+        navigator.vibrate?.(30);
+        onChange(false);
+        onGrab?.();
+      }, 450);
+      return p;
+    };
     // fingers are less precise than a mouse pointer
     const k = e.pointerType === 'mouse' ? 1 : 2.2;
     const grabEnd = (w: FreeWall, end: 'a' | 'b'): Drag => ({
@@ -223,7 +239,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     if (cur && !cur.lk)
       for (const end of ['a', 'b'] as const)
         if (dist(cur[end], [x, y]) < 12 * k * u) {
-          m.drag = grabEnd(cur, end);
+          m.drag = arm(grabEnd(cur, end));
           capture(e);
           onChange(false);
           return;
@@ -243,7 +259,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       m.sel = null;
       m.selS = null;
       m.selW = hit.id;
-      m.drag = hit.lk ? pan() : grabBody(hit);
+      m.drag = hit.lk ? pan() : arm(grabBody(hit));
       capture(e);
       onChange(false);
       return;
@@ -258,7 +274,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
           b = g[0] ? y : x;
         if (!R[i].lk && a > g[2] && a < g[3] && Math.abs(b - g[1]) < tol) {
           m.c = i;
-          m.drag = { op: h.o, r: R[i], s: h.s, d: a - g[2] };
+          m.drag = arm({ op: h.o, r: R[i], s: h.s, d: a - g[2] });
           capture(e);
           onChange(false);
           return;
@@ -279,7 +295,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       for (const z of [...(m.p.S || [])].reverse())
         if (insideStair(z, x, y)) {
           m.selS = z.id;
-          m.drag = z.lk ? pan() : { moveS: z, dx: x - z.x, dy: y - z.y };
+          m.drag = z.lk ? pan() : arm({ moveS: z, dx: x - z.x, dy: y - z.y });
           capture(e);
           onStair?.();
           onChange(false);
@@ -300,8 +316,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       const g = edge(r, best.s),
         list: [Room, Side][] = [[r, best.s]];
       for (const q of R) if (q !== r) for (const s of SIDES) if (lap(g, edge(q, s))) list.push([q, s]);
-      m.drag = list.some(([q]) => q.lk) ? pan() : { list, v: g[0] };
-    } else m.drag = r.lk ? pan() : { move: r, dx: x - r.x, dy: y - r.y };
+      m.drag = list.some(([q]) => q.lk) ? pan() : arm({ list, v: g[0] });
+    } else m.drag = r.lk ? pan() : arm({ move: r, dx: x - r.x, dy: y - r.y });
     capture(e);
     onChange(false);
   };
@@ -310,7 +326,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     const R = m.p.R;
     if (m.fingers.has(e.pointerId)) m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const drag = m.drag;
-    if (drag?.pen && Math.hypot(e.clientX - drag.pen[0], e.clientY - drag.pen[1]) > 8) window.clearTimeout(hold.current);
+    const start = drag?.pen || drag?.pan;
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 8) window.clearTimeout(hold.current);
     if (m.pen && !(drag && (drag.pinch || drag.wEnd || drag.wMove))) {
       const [x, y] = pt(e),
         u = 1 / svgRef.current!.getScreenCTM()!.a;

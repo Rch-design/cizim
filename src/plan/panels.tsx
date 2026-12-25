@@ -139,8 +139,8 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
             </select>
           </label>
           <p className="hint">
-            Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları sürükleyerek uzat veya
-            döndür, duvarı gövdesinden sürükleyerek taşı, ölçü yazısına dokunarak cm yaz. Birleşimi kaldırmak için birleşim noktasına dokun.
+            Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları basılı tutup sürükleyerek uzat veya
+            döndür, duvarı gövdesinden basılı tutup sürükleyerek taşı, ölçü yazısına dokunarak cm yaz. Birleşimi kaldırmak için birleşim noktasına dokun.
           </p>
           <button className="btn block danger" onClick={() => (deleteFreeWall(m, free.id), run())}>
             Duvarı sil

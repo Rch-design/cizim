@@ -220,6 +220,7 @@ export function PlanEditor({ project }: { project: Project }) {
               onDimension={(d) => setDim(d)}
               onJoint={(pt) => setJoint(pt)}
               onStair={() => setPanel('stair')}
+              onGrab={() => flash('Taşıma modu: sürükle')}
               onLock={(on, tried) => flash(tried ? 'Kilitli: önce kilidi aç' : on ? 'Kilitlendi' : 'Kilit açıldı')}
               onWallLength={(id) => {
                 const w = (p.W || []).find((x) => x.id === id);

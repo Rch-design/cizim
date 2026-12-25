@@ -51,7 +51,7 @@ export function StairPanel({ m, run, version }: { m: PlanModel; run: Run; versio
   };
   return (
     <div>
-      <p className="hint top">Plandaki merdivene dokunarak seç, sürükleyerek taşı.</p>
+      <p className="hint top">Plandaki merdivene dokunarak seç, basılı tutup sürükleyerek taşı.</p>
       <button className="btn block" onClick={add}>
         + Merdiven ekle
       </button>
