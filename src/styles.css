@@ -1077,3 +1077,5 @@ label.check input {
 .lock-fs:disabled { opacity: 0.55; }
 .lock-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: #e8f0f7; color: #1f5f9a; font-size: 13px; }
 .sel-bar .btn[aria-pressed='true'] { background: #1f5f9a; color: #fff; border-color: #1f5f9a; }
+
+.save-btn { white-space: nowrap; }

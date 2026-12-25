@@ -19,6 +19,14 @@ export function createClient(p: Partial<Client> = {}): Client {
   return c;
 }
 
+/** The client with this name (case-insensitive), created when there is none. Empty name gives undefined. */
+export function findOrCreateClient(name: string): Client | undefined {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (!n) return undefined;
+  const key = n.toLocaleLowerCase('tr');
+  return getState().clients.find((c) => c.name.trim().toLocaleLowerCase('tr') === key) || createClient({ name: n });
+}
+
 export function updateClient(id: string, patch: Partial<Client>) {
   setState((s) => ({ ...s, clients: s.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
 }

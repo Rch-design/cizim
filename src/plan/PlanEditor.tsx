@@ -28,6 +28,7 @@ import { wallLength } from './walls';
 import { DistoButton, DistoStatusBar } from './DistoControls';
 import { SlopeCalculator } from './SlopeCalculator';
 import { StairPanel } from './StairPanel';
+import { SaveDialog } from './SaveDialog';
 import type { Project, Pt } from './types';
 import { NumInput } from '../ui/NumInput';
 import { Modal } from '../ui/Modal';
@@ -56,6 +57,7 @@ export function PlanEditor({ project }: { project: Project }) {
   const [joint, setJoint] = useState<Pt | null>(null);
   const [note, setNote] = useState('');
   const [wlen, setWlen] = useState<{ id: string; value: number } | null>(null);
+  const [saving, setSaving] = useState(false);
   const noteTimer = useRef(0);
 
   /** Re-render and, when no drag is in progress, persist + record undo. */
@@ -150,6 +152,9 @@ export function PlanEditor({ project }: { project: Project }) {
               run();
             }}
           />
+          <button className="btn primary save-btn" onClick={() => setSaving(true)} title="Plan adı ve müşteriyle kaydet">
+            💾 Kaydet
+          </button>
           <span className="qty-chip" title="Metraj özeti">
             Duvar <b>{fmNum(q.doublage + q.cloison)} m²</b> · Tavan <b>{fmNum(q.ceiling)} m²</b>
           </span>
@@ -283,6 +288,18 @@ export function PlanEditor({ project }: { project: Project }) {
         </Modal>
       )}
 
+      {saving && (
+        <SaveDialog
+          p={p}
+          clients={clients}
+          onClose={() => setSaving(false)}
+          onSave={(msg) => {
+            setSaving(false);
+            run();
+            flash(msg);
+          }}
+        />
+      )}
       {wlen && (
         <Modal title="Duvar uzunluğu" onClose={() => setWlen(null)}>
           <form

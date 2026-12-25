@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Client } from '../data/types';
+import { findOrCreateClient } from '../data/entities';
 import { fmNum, num } from '../lib/format';
 import type { PlanQuantities } from './calc';
 import { cm, len, match, wt } from './geometry';
@@ -19,16 +20,18 @@ export function ProjectPanel({ m, run, clients }: { m: PlanModel; run: Run; clie
   return (
     <div>
       <label>
-        Müşteri
-        <select value={p.clientId || ''} onChange={(e) => set('clientId', e.target.value || undefined)}>
-          <option value="">— Seçilmedi —</option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name || 'Adsız müşteri'}
-            </option>
-          ))}
-        </select>
+        Müşteri adı
+        <input
+          key={p.clientId || 'none'}
+          list="panel-clients"
+          defaultValue={clients.find((c) => c.id === p.clientId)?.name || ''}
+          placeholder="Yaz veya listeden seç"
+          onBlur={(e) => set('clientId', findOrCreateClient(e.target.value)?.id)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+        <datalist id="panel-clients">{clients.map((c) => c.name && <option key={c.id} value={c.name} />)}</datalist>
       </label>
+      <p className="hint">Listede olmayan bir ad yazarsan yeni müşteri olarak eklenir. Plan her değişiklikte bu cihaza otomatik kaydedilir.</p>
       <label>
         Şantiye adresi
         <input value={p.address || ''} onChange={(e) => set('address', e.target.value)} />
