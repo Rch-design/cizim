@@ -109,7 +109,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
       off = w.th / 200 + 7 * u,
       X = (w.a[0] + w.b[0]) / 2 + Math.sin(rad) * off,
       Y = (w.a[1] + w.b[1]) / 2 - Math.cos(rad) * off;
-    g += `<text x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="${w.id === selW ? '#e8710a' : '#1f5f9a'}" transform="rotate(${ang} ${X} ${Y})">${Math.round(L * 100)}</text>`;
+    g += `<text data-k="fw" data-w="${w.id}" stroke="transparent" stroke-width="${7 * u}" pointer-events="all" x="${X}" y="${Y}" text-anchor="middle" font-size="${(w.id === selW ? 10 : 8) * u}" font-weight="${w.id === selW ? 700 : 400}" fill="${w.id === selW ? '#e8710a' : '#1f5f9a'}" transform="rotate(${ang} ${X} ${Y})">${Math.round(L * 100)}</text>`;
   }
 
   for (const r of R) {
@@ -272,6 +272,10 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
   if (showJoints)
     for (const j of joints(W))
       g += `<circle cx="${j.p[0]}" cy="${j.p[1]}" r="${5 * u}" fill="#fff" stroke="#1f6f8b" stroke-width="${2 * u}"/>`;
+  const sw = W.find((w) => w.id === selW);
+  if (sw)
+    for (const p of [sw.a, sw.b])
+      g += `<circle cx="${p[0]}" cy="${p[1]}" r="${8 * u}" fill="#fff" stroke="#e8710a" stroke-width="${3 * u}"/><circle cx="${p[0]}" cy="${p[1]}" r="${3 * u}" fill="#e8710a"/>`;
   if (preview) {
     const { a, b, th, snapped } = preview;
     g += `<circle cx="${a[0]}" cy="${a[1]}" r="${5 * u}" fill="#e8710a"/>`;

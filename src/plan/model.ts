@@ -1,7 +1,7 @@
 import { edge, lap, match, places } from './geometry';
 import type { ViewBox } from './render';
 import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stair, Stroke } from './types';
-import { dist, joinHalf, samePoint, type Snap } from './walls';
+import { dist, endsAt, joinHalf, samePoint, type Snap } from './walls';
 import { uid } from '../lib/format';
 import { SIDES } from './types';
 
@@ -25,7 +25,16 @@ export interface Drag {
   dy?: number;
   list?: [Room, Side][];
   v?: 0 | 1;
+  /** end of a pen wall being dragged, with the other walls' ends sitting on it */
+  wEnd?: { w: FreeWall; end: 'a' | 'b'; others: EndRef[]; at: Pt };
+  /** pen wall being moved, with the other walls' ends sitting on each of its ends */
+  wMove?: { w: FreeWall; from: Pt; a0: Pt; b0: Pt; fa: EndRef[]; fb: EndRef[] };
+  /** pointer start (screen px) and whether it travelled far enough to count as a drag */
+  c0?: [number, number];
+  moved?: boolean;
 }
+
+export type EndRef = [FreeWall, 'a' | 'b'];
 
 /** Mutable editor state. Mutated in place by pointer handlers, then re-rendered. */
 export type Clip = { k: 'room'; v: Room } | { k: 'wall'; v: FreeWall } | { k: 'stair'; v: Stair };
@@ -273,9 +282,13 @@ export function separateAt(m: PlanModel, p: Pt) {
 export function setFreeWallLength(m: PlanModel, id: string, L: number) {
   const w = (m.p.W || []).find((x) => x.id === id);
   if (!w || L < 0.1) return;
-  const cur = dist(w.a, w.b) || 1;
+  const cur = dist(w.a, w.b) || 1,
+    W = m.p.W || [];
+  // walls ending on the moving end come along, so the corner stays closed
+  const follow = endsAt(W, w.b, w);
   w.b = [+(w.a[0] + ((w.b[0] - w.a[0]) * L) / cur).toFixed(3), +(w.a[1] + ((w.b[1] - w.a[1]) * L) / cur).toFixed(3)];
-  delete w.jb;
+  for (const [o, e] of follow) o[e] = [w.b[0], w.b[1]];
+  if (!follow.length) delete w.jb;
 }
 
 /** Adds a stair inside the selected room, against its top-left corner, and selects it. */

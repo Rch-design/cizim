@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
 import { addFreeWall, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
-import { dist, joints, snapPoint } from './walls';
+import { dist, endsAt, joints, samePoint, snapPoint } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
 import type { Opening, Pt, Room, Side } from './types';
 import { SIDES } from './types';
@@ -28,9 +28,11 @@ interface Props {
   onJoint: (p: Pt) => void;
   /** a stair was selected on the plan */
   onStair?: () => void;
+  /** the length label of a pen wall was tapped */
+  onWallLength?: (id: string) => void;
 }
 
-export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair }: Props) {
+export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const draw = () => {
@@ -94,6 +96,16 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const target = e.target as SVGElement;
     const D = target.dataset || {};
+    if (!m.pen && D.k === 'fw' && m.fingers.size === 1) {
+      e.preventDefault();
+      m.fingers.delete(e.pointerId);
+      m.selW = D.w!;
+      m.sel = null;
+      m.selS = null;
+      onChange(false);
+      onWallLength?.(D.w!);
+      return;
+    }
     if (!m.pen && D.k && m.fingers.size === 1) {
       e.preventDefault();
       m.fingers.delete(e.pointerId);
@@ -148,6 +160,15 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       }
       return;
     }
+    const cur = W.find((w) => w.id === m.selW);
+    if (cur)
+      for (const end of ['a', 'b'] as const)
+        if (dist(cur[end], [x, y]) < 12 * u) {
+          m.drag = { wEnd: { w: cur, end, others: endsAt(W, cur[end], cur), at: [cur[end][0], cur[end][1]] }, c0: [e.clientX, e.clientY] };
+          capture(e);
+          onChange(false);
+          return;
+        }
     for (const j of joints(W))
       if (dist(j.p, [x, y]) < 10 * u) {
         m.sel = null;
@@ -166,6 +187,11 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         m.sel = null;
         m.selS = null;
         m.selW = w.id;
+        m.drag = {
+          wMove: { w, from: [x, y], a0: [w.a[0], w.a[1]], b0: [w.b[0], w.b[1]], fa: endsAt(W, w.a, w), fb: endsAt(W, w.b, w) },
+          c0: [e.clientX, e.clientY],
+        };
+        capture(e);
         onChange(false);
         return;
       }
@@ -257,6 +283,37 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       return;
     }
     const [x, y] = pt(e);
+    if (drag.wEnd || drag.wMove) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.c0![0], e.clientY - drag.c0![1]) < 5) return;
+      drag.moved = true;
+      const W = m.p.W || [],
+        u = 1 / svgRef.current!.getScreenCTM()!.a;
+      if (drag.wEnd) {
+        const { w, end, others } = drag.wEnd,
+          other = end === 'a' ? w.b : w.a,
+          skip = new Set([w, ...others.map((o) => o[0])]),
+          sp = snapPoint(R, W.filter((q) => !skip.has(q)), [x, y], 12 * u, other);
+        if (dist(sp.p, other) >= 0.1) {
+          w[end] = sp.p;
+          const k = end === 'a' ? 'ja' : 'jb';
+          if (sp.join) w[k] = sp.join;
+          else if (!others.length) delete w[k];
+          for (const [o, oe] of others) o[oe] = [sp.p[0], sp.p[1]];
+        }
+      } else {
+        const { w, from, a0, b0, fa, fb } = drag.wMove!,
+          dx = snap(x - from[0]),
+          dy = snap(y - from[1]);
+        w.a = [+(a0[0] + dx).toFixed(3), +(a0[1] + dy).toFixed(3)];
+        w.b = [+(b0[0] + dx).toFixed(3), +(b0[1] + dy).toFixed(3)];
+        if (!fa.length) delete w.ja;
+        if (!fb.length) delete w.jb;
+        for (const [o, oe] of fa) o[oe] = [w.a[0], w.a[1]];
+        for (const [o, oe] of fb) o[oe] = [w.b[0], w.b[1]];
+      }
+      onChange(false);
+      return;
+    }
     if (drag.ink) {
       drag.ink.push([+x.toFixed(3), +y.toFixed(3)]);
       draw();
@@ -325,6 +382,31 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     m.fingers.delete(e.pointerId);
     const drag = m.drag;
     m.drag = null;
+    if (drag?.wEnd || drag?.wMove) {
+      if (!drag.moved) {
+        const at = drag.wEnd?.at;
+        const j = at && joints(m.p.W || []).find((q) => samePoint(q.p, at));
+        if (j) onJoint(j.p);
+        onChange(false);
+        return;
+      }
+      if (drag.wMove) {
+        // ends that were dropped somewhere new join what they landed on
+        const { w, fa, fb } = drag.wMove,
+          W = (m.p.W || []).filter((q) => q !== w),
+          u = 1 / svgRef.current!.getScreenCTM()!.a;
+        for (const [end, k, f] of [['a', 'ja', fa], ['b', 'jb', fb]] as const) {
+          if (f.length) continue;
+          const sp = snapPoint(m.p.R, W, w[end], 10 * u);
+          if (sp.join && dist(sp.p, w[end]) < 10 * u) {
+            w[end] = sp.p;
+            w[k] = sp.join;
+          }
+        }
+      }
+      onChange(true);
+      return;
+    }
     if (drag?.pen) {
       // press-drag-release draws the wall in one gesture (touch screens have no hover)
       const moved = Math.hypot(e.clientX - drag.pen[0], e.clientY - drag.pen[1]) > 14;

@@ -111,3 +111,10 @@ export function effectiveLength(R: Room[], W: FreeWall[], w: FreeWall) {
 /** True when another free wall ends at point p (used to square off L corners). */
 export const endsMeet = (W: FreeWall[], self: FreeWall, p: Pt) =>
   W.some((o) => o !== self && (samePoint(o.a, p) || samePoint(o.b, p)));
+
+/** Ends of other pen walls that sit exactly on point p. */
+export function endsAt(W: FreeWall[], p: Pt, skip: FreeWall): [FreeWall, 'a' | 'b'][] {
+  const r: [FreeWall, 'a' | 'b'][] = [];
+  for (const w of W) if (w !== skip) for (const e of ['a', 'b'] as const) if (samePoint(w[e], p)) r.push([w, e]);
+  return r;
+}

@@ -16,6 +16,7 @@ import {
   recordHistory,
   selection,
   separateAt,
+  setFreeWallLength,
   undo,
   type PlanModel,
 } from './model';
@@ -53,6 +54,7 @@ export function PlanEditor({ project }: { project: Project }) {
   const [dim, setDim] = useState<DimensionEdit | null>(null);
   const [joint, setJoint] = useState<Pt | null>(null);
   const [note, setNote] = useState('');
+  const [wlen, setWlen] = useState<{ id: string; value: number } | null>(null);
   const noteTimer = useRef(0);
 
   /** Re-render and, when no drag is in progress, persist + record undo. */
@@ -101,7 +103,10 @@ export function PlanEditor({ project }: { project: Project }) {
         actions.remove();
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === 'c' && !window.getSelection()?.toString()) actions.copy();
+        if (k === 'z') {
+          e.preventDefault();
+          if (m.hist.length) (undo(m), run());
+        } else if (k === 'c' && !window.getSelection()?.toString()) actions.copy();
         else if (k === 'v') actions.paste();
         else if (k === 'd') {
           e.preventDefault();
@@ -157,7 +162,7 @@ export function PlanEditor({ project }: { project: Project }) {
                 ✎ Kalem
               </button>
               <DistoButton />
-              <button className="btn" disabled={!m.hist.length} onClick={() => (undo(m), run())}>
+              <button className="btn" disabled={!m.hist.length} onClick={() => (undo(m), run())} title="Geri al (Ctrl+Z)">
                 ↶ Geri al
               </button>
               <span className="spacer" />
@@ -207,6 +212,10 @@ export function PlanEditor({ project }: { project: Project }) {
               onDimension={(d) => setDim(d)}
               onJoint={(pt) => setJoint(pt)}
               onStair={() => setPanel('stair')}
+              onWallLength={(id) => {
+                const w = (p.W || []).find((x) => x.id === id);
+                if (w) setWlen({ id, value: Math.round(wallLength(w) * 100) });
+              }}
             />
             {q.overlap && <p className="warn">Uyarı: bazı odalar üst üste biniyor, hesap fazla çıkar.</p>}
           </div>
@@ -262,6 +271,31 @@ export function PlanEditor({ project }: { project: Project }) {
             </label>
             <div className="row-end">
               <button type="button" className="btn ghost" onClick={() => setDim(null)}>
+                Vazgeç
+              </button>
+              <button className="btn primary">Uygula</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {wlen && (
+        <Modal title="Duvar uzunluğu" onClose={() => setWlen(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (wlen.value > 0) setFreeWallLength(m, wlen.id, wlen.value / 100);
+              setWlen(null);
+              run();
+            }}
+          >
+            <label>
+              Uzunluk (cm)
+              <NumInput autoFocus value={wlen.value} onFocus={(e) => e.target.select()} onValue={(v) => setWlen({ ...wlen, value: v })} />
+            </label>
+            <p className="hint">Başlangıç ucu yerinde kalır, bitiş ucu uzar veya kısalır.</p>
+            <div className="row-end">
+              <button type="button" className="btn ghost" onClick={() => setWlen(null)}>
                 Vazgeç
               </button>
               <button className="btn primary">Uygula</button>
