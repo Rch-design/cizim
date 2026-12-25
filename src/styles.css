@@ -12,7 +12,13 @@
   --radius: 12px;
   --shadow: 0 1px 2px rgba(16, 30, 40, 0.06), 0 4px 16px rgba(16, 30, 40, 0.05);
   color-scheme: light;
-  font: 15px/1.45 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font:
+    15px/1.45 'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   color: var(--ink);
   background: var(--bg);
 }
@@ -218,7 +224,9 @@ a {
   gap: 10px;
   cursor: pointer;
   margin: 0;
-  transition: border-color 0.15s, transform 0.15s;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
 }
 .item-card:hover {
   border-color: var(--acc);
@@ -838,10 +846,25 @@ label.check input {
 .sel-name b {
   color: var(--ink);
 }
+/* floats over the plan: showing it must not move the canvas under a finger that is dragging */
 .sel-note {
-  font-size: 0.8rem;
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: calc(100vw - 32px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #1f5f9a;
+  color: #fff;
+  font-size: 0.85rem;
   font-weight: 600;
-  color: var(--ok);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 /* ---------- laser meter ---------- */
@@ -1073,9 +1096,33 @@ label.check input {
 }
 
 /* locked objects */
-.lock-fs { border: 0; margin: 0; padding: 0; min-width: 0; }
-.lock-fs:disabled { opacity: 0.55; }
-.lock-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: #e8f0f7; color: #1f5f9a; font-size: 13px; }
-.sel-bar .btn[aria-pressed='true'] { background: #1f5f9a; color: #fff; border-color: #1f5f9a; }
+.lock-fs {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.lock-fs:disabled {
+  opacity: 0.55;
+}
+.lock-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #e8f0f7;
+  color: #1f5f9a;
+  font-size: 13px;
+}
+.sel-bar .btn[aria-pressed='true'] {
+  background: #1f5f9a;
+  color: #fff;
+  border-color: #1f5f9a;
+}
 
-.save-btn { white-space: nowrap; }
+.save-btn {
+  white-space: nowrap;
+}

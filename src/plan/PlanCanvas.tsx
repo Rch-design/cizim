@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
 import { addFreeWall, type Drag, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
-import { dist, endsAt, followEnd, joints, samePoint, snapPoint, wallLength } from './walls';
+import { dist, endPoints, endsAt, followEnd, joints, samePoint, snapPoint, wallLength } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
 import { enclosedRegions, type Region } from './regions';
 import type { FreeWall, Opening, Pt, Room, Side } from './types';
@@ -51,11 +51,12 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     const vb = viewBox(m.base, m.z, m.px, m.py);
     svg.setAttribute('viewBox', vb.join(' '));
     const u = Math.max(vb[2] / (svg.clientWidth || 340), vb[3] / (svg.clientHeight || 400));
-    const preview = m.pen && m.penStart
-      ? { a: m.penStart.p, b: m.penHover?.p, th: m.penTh, snapped: !!m.penHover?.join }
-      : m.pen && m.penHover
-        ? { a: m.penHover.p, th: m.penTh, snapped: !!m.penHover.join }
-        : null;
+    const preview =
+      m.pen && m.penStart
+        ? { a: m.penStart.p, b: m.penHover?.p, th: m.penTh, snapped: !!m.penHover?.join }
+        : m.pen && m.penHover
+          ? { a: m.penHover.p, th: m.penTh, snapped: !!m.penHover.join }
+          : null;
     svg.innerHTML = buildPlanSvg({
       R,
       K: m.p.K,
@@ -66,7 +67,6 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       S: m.p.S || [],
       selS: m.selS,
       preview,
-      showJoints: !m.pen,
       locks: !m.pen,
       // recomputed between gestures only; a drag keeps showing the last areas
       areas: m.drag ? areas.current : (areas.current = enclosedRegions(R, W)),
@@ -386,12 +386,36 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
           t = Math.max(0.1, (x - other[0]) * ux + (y - other[1]) * uy),
           onLine: Pt = [other[0] + ux * t, other[1] + uy * t],
           straight = Math.abs(ux) < 1e-6 || Math.abs(uy) < 1e-6,
-          sp = w.fa
-            ? snapPoint(R, rest, [x, y], 12 * u, other)
-            : straight
-              ? snapPoint(R, rest, onLine, 12 * u, other, true)
-              : { p: [+onLine[0].toFixed(3), +onLine[1].toFixed(3)] as Pt };
-        if (dist(sp.p, other) >= 0.1) {
+          reach = (e.pointerType === 'mouse' ? 14 : 30) * u,
+          // an end point a few cm beside the wall's line: the whole wall shifts sideways to sit on it
+          beside = w.fa
+            ? undefined
+            : endPoints(R, rest)
+                .filter((q) => {
+                  const qx = q.p[0] - other[0],
+                    qy = q.p[1] - other[1];
+                  return dist(q.p, [x, y]) < reach && qx * ux + qy * uy > 0.1 && Math.abs(qx * uy - qy * ux) < 0.05;
+                })
+                .sort((p, q) => dist(p.p, [x, y]) - dist(q.p, [x, y]))[0],
+          sp = beside
+            ? beside
+            : w.fa
+              ? snapPoint(R, rest, [x, y], 12 * u, other, false, true)
+              : straight
+                ? snapPoint(R, rest, onLine, 12 * u, other, true)
+                : { p: [+onLine[0].toFixed(3), +onLine[1].toFixed(3)] as Pt };
+        if (beside) {
+          const qx = beside.p[0] - other[0],
+            qy = beside.p[1] - other[1],
+            side = qx * uy - qy * ux,
+            far = end === 'a' ? 'b' : 'a',
+            to: Pt = [+(other[0] + side * uy).toFixed(3), +(other[1] - side * ux).toFixed(3)];
+          if (Math.abs(side) > 1e-4) {
+            for (const [o, oe] of endsAt(W, other, w)) followEnd(o, oe, to);
+            w[far] = to;
+          }
+        }
+        if (dist(sp.p, end === 'a' ? w.b : w.a) >= 0.1) {
           w[end] = sp.p;
           const k = end === 'a' ? 'ja' : 'jb';
           if (sp.join) w[k] = sp.join;
@@ -454,8 +478,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     } else if (drag.list) {
       let v = snap(drag.v ? y : x);
       for (const q of R)
-        if (!drag.list.some((a) => a[0] === q))
-          for (const t of drag.v ? [q.y, q.y + q.l] : [q.x, q.x + q.w]) if (Math.abs(v - t) < 0.15) v = t;
+        if (!drag.list.some((a) => a[0] === q)) for (const t of drag.v ? [q.y, q.y + q.l] : [q.x, q.x + q.w]) if (Math.abs(v - t) < 0.15) v = t;
       for (const [r, s] of drag.list) {
         const far = s === 'A' ? r.y + r.l : s === 'C' ? r.y : s === 'D' ? r.x + r.w : r.x;
         v = s === 'A' || s === 'D' ? Math.min(v, far - 0.6) : Math.max(v, far + 0.6);
@@ -494,7 +517,10 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         const { w, fa, fb } = drag.wMove,
           W = (m.p.W || []).filter((q) => q !== w),
           u = 1 / svgRef.current!.getScreenCTM()!.a;
-        for (const [end, k, f] of [['a', 'ja', fa], ['b', 'jb', fb]] as const) {
+        for (const [end, k, f] of [
+          ['a', 'ja', fa],
+          ['b', 'jb', fb],
+        ] as const) {
           if (f.length) continue;
           const sp = snapPoint(m.p.R, W, w[end], 10 * u, end === 'a' ? w.b : w.a, !w.fa);
           if (sp.join && dist(sp.p, w[end]) < 10 * u) {

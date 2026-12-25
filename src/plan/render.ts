@@ -1,7 +1,7 @@
 import { cm, cornerExt, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
 import { stairCalc, stairPoint, stairRect, tremieRect } from './stairs';
 import type { FreeWall, Pt, Room, Side, Stair, Stroke } from './types';
-import { endsMeet, joints, wallLength } from './walls';
+import { endsMeet, wallLength } from './walls';
 import { enclosedRegions, type Region } from './regions';
 import { SIDES } from './types';
 import { esc, fmNum } from '../lib/format';
@@ -14,7 +14,7 @@ export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32, S: Stair[] =
   const SR = S.map(stairRect);
   const xs = [...R.flatMap((r) => [r.x, r.x + r.w]), ...FW.flatMap((w) => [w.a[0], w.b[0]]), ...SR.flatMap((q) => [q[0], q[0] + q[2]])],
     ys = [...R.flatMap((r) => [r.y, r.y + r.l]), ...FW.flatMap((w) => [w.a[1], w.b[1]]), ...SR.flatMap((q) => [q[1], q[1] + q[3]])];
-  if (!xs.length) xs.push(0, 6), ys.push(0, 4);
+  if (!xs.length) (xs.push(0, 6), ys.push(0, 4));
   const a = Math.min(...xs),
     b = Math.min(...ys),
     W = Math.max(...xs) - a,
@@ -24,12 +24,7 @@ export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32, S: Stair[] =
 }
 
 export function viewBox(base: ViewBox, z: number, px: number, py: number): ViewBox {
-  return [
-    base[0] + px + (base[2] * (1 - 1 / z)) / 2,
-    base[1] + py + (base[3] * (1 - 1 / z)) / 2,
-    base[2] / z,
-    base[3] / z,
-  ];
+  return [base[0] + px + (base[2] * (1 - 1 / z)) / 2, base[1] + py + (base[3] * (1 - 1 / z)) / 2, base[2] / z, base[3] / z];
 }
 
 interface RenderOpts {
@@ -50,8 +45,6 @@ interface RenderOpts {
   preview?: { a: Pt; b?: Pt; th: number; snapped: boolean } | null;
   S?: Stair[];
   selS?: string | null;
-  /** show clickable joint markers */
-  showJoints?: boolean;
   /** show lock badges (locked objects, and the open lock of the selection) */
   locks?: boolean;
   /** areas closed off by pen walls, labelled like rooms */
@@ -61,7 +54,23 @@ interface RenderOpts {
 }
 
 /** Builds the inner markup of the plan SVG. */
-export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, locks, areas = [], idPrefix = '' }: RenderOpts): string {
+export function buildPlanSvg({
+  R,
+  K,
+  c,
+  sel,
+  vb,
+  u,
+  title,
+  W = [],
+  selW,
+  S = [],
+  selS,
+  preview,
+  locks,
+  areas = [],
+  idPrefix = '',
+}: RenderOpts): string {
   const gr = idPrefix + 'gr',
     hx = idPrefix + 'hx';
   const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
@@ -70,10 +79,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
     `<defs><pattern id="${gr}" width=".5" height=".5" patternUnits="userSpaceOnUse"><path d="M.5 0H0V.5" fill="none" stroke="#d5d9dc" stroke-width="${u}"/></pattern>` +
     `<pattern id="${hx}" width="${5 * u}" height="${5 * u}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${5 * u}" height="${5 * u}" fill="#fff"/><path d="M0 0V${5 * u}" stroke="#333" stroke-width="${2 * u}"/></pattern></defs>` +
     `<rect x="${vb[0] - 20}" y="${vb[1] - 20}" width="${vb[2] + 40}" height="${vb[3] + 40}" fill="url(#${gr})"/>` +
-    R.map(
-      (r, i) =>
-        `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.l}" fill="#1f6f8b" fill-opacity="${i === c ? 0.12 : 0}"/>`,
-    ).join('');
+    R.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.l}" fill="#1f6f8b" fill-opacity="${i === c ? 0.12 : 0}"/>`).join('');
 
   const wl = (r: Room, sd: Side, sw: number, col: string) => {
     const E = edge(r, sd),
@@ -128,10 +134,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
         m = (E[2] + E[3]) / 2,
         k = isH(d) ? 1 : -1,
         off =
-          E[1] +
-          k *
-            ((match(R, r, d).length ? tk(r, d) / 2 : 0) +
-              ((d === 'C' || d === 'B' ? 3 : 9) + (r.o.some((o) => o.s === d) ? 11 : 0)) * u),
+          E[1] + k * ((match(R, r, d).length ? tk(r, d) / 2 : 0) + ((d === 'C' || d === 'B' ? 3 : 9) + (r.o.some((o) => o.s === d) ? 11 : 0)) * u),
         X = E[0] ? m : off,
         Y = E[0] ? off : m;
       g += `<text data-k="w" data-r="${ri}" data-s="${d}" stroke="transparent" stroke-width="${7 * u}" pointer-events="all" x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="currentColor" ${E[0] ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(len(r, d) * 100)}</text>`;
@@ -239,8 +242,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
       for (const v of cuts) if (v - pts[pts.length - 1] > 0.25 && to - v > 0.25) pts.push(v);
       pts.push(to);
       const P = (a: number, o: number) => (h ? [a, face + k * o] : [face + k * o, a]),
-        ln = (a: number[], b: number[]) =>
-          `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="${u}"/>`;
+        ln = (a: number[], b: number[]) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="${u}"/>`;
       const tw = (v: number) => {
         const d2: Side = h ? 'B' : 'C',
           r = R.find((r) => Math.abs(edge(r, d2)[1] - v) < 0.03 && match(R, r, d2).some(([q]) => !joined(r, q)));
@@ -280,9 +282,6 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
     }
   }
 
-  if (showJoints)
-    for (const j of joints(W))
-      g += `<circle cx="${j.p[0]}" cy="${j.p[1]}" r="${5 * u}" fill="#fff" stroke="#1f6f8b" stroke-width="${2 * u}"/>`;
   const sw = W.find((w) => w.id === selW);
   if (sw && !sw.lk)
     for (const p of [sw.a, sw.b])
@@ -366,7 +365,6 @@ function stairSvg(z: Stair, u: number, selected: boolean): string {
   const [tx, ty] = stairPoint(z, z.rn * 0.3, z.wd / 2 + 4 * u),
     vert = z.dir === 'A' || z.dir === 'C';
   g += `<text x="${tx}" y="${ty}" font-size="${8 * u}" fill="#1f5f9a" text-anchor="${vert ? 'start' : 'middle'}" ${vert ? '' : `dy="${8 * u}"`}>${c.n} × ${fmNum(c.riser * 100)} cm</text>`;
-  if (selected)
-    g += `<rect x="${x}" y="${y}" width="${w}" height="${l}" fill="rgba(232,113,10,.12)" stroke="#e8710a" stroke-width="${3 * u}"/>`;
+  if (selected) g += `<rect x="${x}" y="${y}" width="${w}" height="${l}" fill="rgba(232,113,10,.12)" stroke="#e8710a" stroke-width="${3 * u}"/>`;
   return g;
 }

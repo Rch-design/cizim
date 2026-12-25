@@ -24,9 +24,7 @@ function roomWallAxis(R: Room[], r: Room, s: (typeof SIDES)[number]): { a: Pt; b
     at = E[1] + out(R, r, s),
     half = cm(R, r, s) / 200,
     [e0, e1] = cornerExt(R, r, s);
-  return E[0]
-    ? { a: [E[2] - e0, at], b: [E[3] + e1, at], half }
-    : { a: [at, E[2] - e0], b: [at, E[3] + e1], half };
+  return E[0] ? { a: [E[2] - e0, at], b: [E[3] + e1, at], half } : { a: [at, E[2] - e0], b: [at, E[3] + e1], half };
 }
 
 const lineDist = (p: Pt, a: Pt, b: Pt) => {
@@ -74,11 +72,11 @@ export interface Snap {
  * near-horizontal/vertical lines are straightened; then joins to the nearest free wall end, free wall
  * or room wall within `tol` (plan units). A straightened line only joins where it crosses a wall.
  */
-export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?: Pt, ortho = false): Snap {
+export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?: Pt, ortho = false, free = false): Snap {
   let p: Pt = [raw[0], raw[1]];
   let lockX = false,
     lockY = false;
-  if (start) {
+  if (start && !free) {
     const dx = Math.abs(p[0] - start[0]),
       dy = Math.abs(p[1] - start[1]),
       k = Math.tan((7 * Math.PI) / 180);
@@ -113,8 +111,7 @@ export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?
     for (const e of [w.a, w.b]) {
       const t = along(w.a, w.b),
         off = lineDist(start || raw, w.a, w.b);
-      if (onAxis(e) && dist(p, e) <= tol * 1.3 && (t < 0 || t > 1) && off < (start ? 0.01 : 0.02))
-        return { p: [e[0], e[1]], join: { w: w.id } };
+      if (onAxis(e) && dist(p, e) <= tol * 1.3 && (t < 0 || t > 1) && off < (start ? 0.01 : 0.02)) return { p: [e[0], e[1]], join: { w: w.id } };
     }
   // the same for a room wall: a wall drawn on from its end lines up with both of its faces
   for (const [i, r] of R.entries())
@@ -160,7 +157,22 @@ export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?
     const b = best as { p: Pt; join: JoinRef };
     return { p: [round(b.p[0]), round(b.p[1])], join: b.join };
   }
+  // a free angle is not pulled onto the 5 cm grid, which would make the wall turn in jumps
+  if (free) return { p: [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100] };
   return { p: [lockX ? p[0] : gridSnap(p[0]), lockY ? p[1] : gridSnap(p[1])] };
+}
+
+/** End points a wall end can be carried onto: the ends of pen walls and of the room walls' axes. */
+export function endPoints(R: Room[], W: FreeWall[]): Snap[] {
+  const out: Snap[] = [];
+  for (const w of W) for (const e of [w.a, w.b]) out.push({ p: [e[0], e[1]], join: { w: w.id } });
+  R.forEach((r, i) => {
+    for (const s of SIDES) {
+      const ax = roomWallAxis(R, r, s);
+      for (const e of [ax.a, ax.b]) out.push({ p: [round(e[0]), round(e[1])], join: { r: i, s } });
+    }
+  });
+  return out;
 }
 
 /**
@@ -186,7 +198,7 @@ export function followEnd(o: FreeWall, oe: 'a' | 'b', to: Pt) {
 /** Direction of wall w in degrees: 0 = towards the right, 90 = up the screen. */
 export function wallAngle(w: FreeWall): number {
   const a = (Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]) * 180) / Math.PI;
-  return Math.round(((a % 360) + 360) % 360 * 10) / 10;
+  return Math.round((((a % 360) + 360) % 360) * 10) / 10;
 }
 
 export interface Joint {
@@ -211,8 +223,7 @@ export function effectiveLength(R: Room[], W: FreeWall[], w: FreeWall) {
 }
 
 /** True when another free wall ends at point p (used to square off L corners). */
-export const endsMeet = (W: FreeWall[], self: FreeWall, p: Pt) =>
-  W.some((o) => o !== self && (samePoint(o.a, p) || samePoint(o.b, p)));
+export const endsMeet = (W: FreeWall[], self: FreeWall, p: Pt) => W.some((o) => o !== self && (samePoint(o.a, p) || samePoint(o.b, p)));
 
 /** Ends of other unlocked pen walls that sit exactly on point p. */
 export function endsAt(W: FreeWall[], p: Pt, skip: FreeWall): [FreeWall, 'a' | 'b'][] {
