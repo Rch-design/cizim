@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
-import { addFreeWall, type PlanModel } from './model';
+import { addFreeWall, type Drag, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
 import { dist, endsAt, joints, samePoint, snapPoint } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
-import type { Opening, Pt, Room, Side } from './types';
+import type { FreeWall, Opening, Pt, Room, Side } from './types';
 import { SIDES } from './types';
 
 export interface DimensionEdit {
@@ -34,6 +34,7 @@ interface Props {
 
 export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const hold = useRef(0);
 
   const draw = () => {
     const svg = svgRef.current;
@@ -140,6 +141,23 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       u = 1 / svgRef.current!.getScreenCTM()!.a,
       tol = 18 * u;
     const W = m.p.W || [];
+    // fingers are less precise than a mouse pointer
+    const k = e.pointerType === 'mouse' ? 1 : 2.2;
+    const grabEnd = (w: FreeWall, end: 'a' | 'b'): Drag => ({
+      wEnd: { w, end, others: endsAt(W, w[end], w), at: [w[end][0], w[end][1]] },
+      c0: [e.clientX, e.clientY],
+    });
+    const grabBody = (w: FreeWall): Drag => ({
+      wMove: { w, from: [x, y], a0: [w.a[0], w.a[1]], b0: [w.b[0], w.b[1]], fa: endsAt(W, w.a, w), fb: endsAt(W, w.b, w) },
+      c0: [e.clientX, e.clientY],
+    });
+    const onBody = (w: FreeWall) => {
+      const dx = w.b[0] - w.a[0],
+        dy = w.b[1] - w.a[1],
+        l2 = dx * dx + dy * dy || 1,
+        t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / l2));
+      return Math.hypot(x - (w.a[0] + t * dx), y - (w.a[1] + t * dy)) < w.th / 200 + 8 * k * u;
+    };
     if (m.pen) {
       const snapTol = 12 * u;
       const sp = snapPoint(R, W, [x, y], snapTol, m.penStart?.p);
@@ -152,6 +170,22 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         m.drag = { pen: [e.clientX, e.clientY] };
         capture(e);
         onChange(false);
+        // press and hold on a drawn wall picks it up instead of starting a new one
+        const w = [...W].reverse().find(onBody);
+        if (w) {
+          const end = (['a', 'b'] as const).find((q) => dist(w[q], [x, y]) < 12 * k * u);
+          const pen = m.drag;
+          window.clearTimeout(hold.current);
+          hold.current = window.setTimeout(() => {
+            if (m.drag !== pen) return;
+            m.penStart = null;
+            m.penHover = null;
+            m.selW = w.id;
+            m.drag = end ? grabEnd(w, end) : grabBody(w);
+            navigator.vibrate?.(30);
+            onChange(false);
+          }, 450);
+        }
       } else {
         const done = addFreeWall(m, m.penStart, sp);
         if (done) m.penStart = null;
@@ -163,14 +197,14 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     const cur = W.find((w) => w.id === m.selW);
     if (cur)
       for (const end of ['a', 'b'] as const)
-        if (dist(cur[end], [x, y]) < 12 * u) {
-          m.drag = { wEnd: { w: cur, end, others: endsAt(W, cur[end], cur), at: [cur[end][0], cur[end][1]] }, c0: [e.clientX, e.clientY] };
+        if (dist(cur[end], [x, y]) < 12 * k * u) {
+          m.drag = grabEnd(cur, end);
           capture(e);
           onChange(false);
           return;
         }
     for (const j of joints(W))
-      if (dist(j.p, [x, y]) < 10 * u) {
+      if (dist(j.p, [x, y]) < 10 * k * u) {
         m.sel = null;
         m.selW = null;
         m.selS = null;
@@ -178,23 +212,15 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         onChange(false);
         return;
       }
-    for (const w of [...W].reverse()) {
-      const dx = w.b[0] - w.a[0],
-        dy = w.b[1] - w.a[1],
-        l2 = dx * dx + dy * dy || 1,
-        t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / l2));
-      if (Math.hypot(x - (w.a[0] + t * dx), y - (w.a[1] + t * dy)) < w.th / 200 + 8 * u) {
-        m.sel = null;
-        m.selS = null;
-        m.selW = w.id;
-        m.drag = {
-          wMove: { w, from: [x, y], a0: [w.a[0], w.a[1]], b0: [w.b[0], w.b[1]], fa: endsAt(W, w.a, w), fb: endsAt(W, w.b, w) },
-          c0: [e.clientX, e.clientY],
-        };
-        capture(e);
-        onChange(false);
-        return;
-      }
+    const hit = [...W].reverse().find(onBody);
+    if (hit) {
+      m.sel = null;
+      m.selS = null;
+      m.selW = hit.id;
+      m.drag = grabBody(hit);
+      capture(e);
+      onChange(false);
+      return;
     }
     m.sel = null;
     m.selW = null;
@@ -258,7 +284,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     const R = m.p.R;
     if (m.fingers.has(e.pointerId)) m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const drag = m.drag;
-    if (m.pen && !(drag && drag.pinch)) {
+    if (drag?.pen && Math.hypot(e.clientX - drag.pen[0], e.clientY - drag.pen[1]) > 8) window.clearTimeout(hold.current);
+    if (m.pen && !(drag && (drag.pinch || drag.wEnd || drag.wMove))) {
       const [x, y] = pt(e),
         u = 1 / svgRef.current!.getScreenCTM()!.a;
       m.penHover = snapPoint(m.p.R, m.p.W || [], [x, y], 12 * u, m.penStart?.p);
@@ -379,6 +406,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
   };
 
   const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    window.clearTimeout(hold.current);
     m.fingers.delete(e.pointerId);
     const drag = m.drag;
     m.drag = null;
@@ -386,7 +414,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       if (!drag.moved) {
         const at = drag.wEnd?.at;
         const j = at && joints(m.p.W || []).find((q) => samePoint(q.p, at));
-        if (j) onJoint(j.p);
+        if (j && !m.pen) onJoint(j.p);
         onChange(false);
         return;
       }
