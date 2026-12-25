@@ -42,6 +42,7 @@ export function ProjectPanel({ m, run, clients }: { m: PlanModel; run: Run; clie
 
 export function RoomPanel({ m, run, version }: { m: PlanModel; run: Run; version: number }) {
   const room = m.p.R[m.c] || m.p.R[0];
+  if (!room) return <NoRoom />;
   return (
     <div>
       <p className="hint top">Plandaki bir odaya dokunarak seç.</p>
@@ -141,6 +142,7 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
     );
 
   const room = R[m.c] || R[0];
+  if (!room) return <p className="hint top">Plandaki bir duvara dokun. Kalemle duvar çizebilir veya + Oda ile oda ekleyebilirsin.</p>;
   const sel = m.sel;
   const near = sel ? match(R, room, sel) : [];
   const isJoined = near.some(([r]) => !!room.g && room.g === r.g);
@@ -197,6 +199,7 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
     if (m.sel) setSide(m.sel);
   }, [m.sel]);
 
+  if (!room) return <NoRoom />;
   const add = () => {
     const used = room.o.filter((a) => a.s === side).reduce((s, a) => s + a.w, 0);
     if (w > 0 && h > 0 && h <= m.p.h && used + w <= len(room, side)) {
@@ -416,4 +419,8 @@ export function StairRows({ q }: { q: PlanQuantities }) {
       )}
     </>
   );
+}
+
+function NoRoom() {
+  return <p className="hint top">Planda henüz oda yok. Araç çubuğundaki + Oda ile ekle.</p>;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_PLAN_SETTINGS, defaultRooms, type Project } from '../plan/types';
+import { DEFAULT_PLAN_SETTINGS, type Project } from '../plan/types';
 import { uid } from '../lib/format';
 import { getState, setState } from './store';
 import type { Client } from './types';
@@ -36,7 +36,7 @@ export function createProject(p: Partial<Project> = {}): Project {
     id: uid('p'),
     name: '',
     ...DEFAULT_PLAN_SETTINGS,
-    R: defaultRooms(),
+    R: [],
     K: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -81,7 +81,7 @@ export function mergeBackup(raw: unknown): { projects: number; clients: number }
   const s = getState();
   const pIds = new Set(s.projects.map((p) => p.id));
   const cIds = new Set(s.clients.map((c) => c.id));
-  const projects = (v.projects || []).filter((p) => p && p.id && Array.isArray(p.R) && p.R.length && !pIds.has(p.id));
+  const projects = (v.projects || []).filter((p) => p && p.id && Array.isArray(p.R) && !pIds.has(p.id));
   const clients = (v.clients || []).filter((c) => c && c.id && !cIds.has(c.id));
   setState((st) => ({ ...st, projects: [...projects, ...st.projects], clients: [...clients, ...st.clients] }));
   return { projects: projects.length, clients: clients.length };

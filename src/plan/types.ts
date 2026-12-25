@@ -120,4 +120,3 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   iso: true,
 };
 
-export const defaultRooms = (): Room[] => [{ n: 'Oda 1', x: 0, y: 0, w: 4, l: 3, o: [] }];

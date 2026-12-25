@@ -107,7 +107,7 @@ export function undo(m: PlanModel) {
   m.p.K = K;
   m.p.W = W || [];
   m.p.S = S || [];
-  m.c = Math.min(m.c, R.length - 1);
+  m.c = Math.max(0, Math.min(m.c, R.length - 1));
   m.sel = null;
   m.selW = null;
   m.selS = null;
@@ -118,15 +118,15 @@ export function undo(m: PlanModel) {
 export function addRoom(m: PlanModel) {
   const R = m.p.R;
   m.sel = null;
-  const x = Math.max(...R.map((r) => r.x + r.w)),
-    y = Math.min(...R.map((r) => r.y));
+  const x = R.length ? Math.max(...R.map((r) => r.x + r.w)) : 0,
+    y = R.length ? Math.min(...R.map((r) => r.y)) : 0;
   R.push({ n: 'Oda ' + (R.length + 1), x, y, w: 3, l: 3, o: [] });
   m.c = R.length - 1;
 }
 
 export function deleteRoom(m: PlanModel) {
   m.sel = null;
-  if (m.p.R.length > 1) {
+  if (m.p.R[m.c]) {
     const gone = m.c;
     m.p.R.splice(gone, 1);
     m.c = 0;
@@ -328,7 +328,7 @@ export function selection(m: PlanModel): Clip | null {
 
 export function canDelete(m: PlanModel): boolean {
   const s = selection(m);
-  return !!s && (s.k !== 'room' || m.p.R.length > 1);
+  return !!s;
 }
 
 export function deleteSelection(m: PlanModel) {
@@ -356,7 +356,7 @@ function insertCopy(m: PlanModel, c: Clip) {
     const r = v as Room,
       R = m.p.R;
     delete r.g;
-    r.x = Math.max(...R.map((q) => q.x + q.w));
+    r.x = R.length ? Math.max(...R.map((q) => q.x + q.w)) : r.x;
     r.n = nextRoomName(R, r.n);
     R.push(r);
     m.c = R.length - 1;

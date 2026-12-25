@@ -172,7 +172,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     }
     m.sel = null;
     m.selW = null;
-    const order = [m.c, ...R.keys()];
+    const order = R[m.c] ? [m.c, ...R.keys()] : [...R.keys()];
     for (const i of order)
       for (const h of places(R[i])) {
         const g = h.e,

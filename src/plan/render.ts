@@ -13,6 +13,7 @@ export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32, S: Stair[] =
   const SR = S.map(stairRect);
   const xs = [...R.flatMap((r) => [r.x, r.x + r.w]), ...FW.flatMap((w) => [w.a[0], w.b[0]]), ...SR.flatMap((q) => [q[0], q[0] + q[2]])],
     ys = [...R.flatMap((r) => [r.y, r.y + r.l]), ...FW.flatMap((w) => [w.a[1], w.b[1]]), ...SR.flatMap((q) => [q[1], q[1] + q[3]])];
+  if (!xs.length) xs.push(0, 6), ys.push(0, 4);
   const a = Math.min(...xs),
     b = Math.min(...ys),
     W = Math.max(...xs) - a,
@@ -206,7 +207,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
   }
 
   // exterior dimension chains
-  {
+  if (R.length) {
     const half = (r: Room, d: Side) => cm(R, r, d) / 100,
       lo = { D: Math.min(...R.map((r) => r.x - half(r, 'D'))), A: Math.min(...R.map((r) => r.y - half(r, 'A'))) },
       hi = { B: Math.max(...R.map((r) => r.x + r.w + half(r, 'B'))), C: Math.max(...R.map((r) => r.y + r.l + half(r, 'C'))) };
@@ -284,6 +285,8 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
   for (const k of K)
     g += `<polyline points="${k.join(' ')}" fill="none" stroke="currentColor" stroke-width="${2 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
   g += `<text x="${vb[0] + vb[2] / 2}" y="${vb[1] + 16 * u}" text-anchor="middle" font-size="${13 * u}" fill="currentColor">${esc(title)}</text>`;
+  if (!R.length && !W.length && !S.length && !preview && !idPrefix)
+    g += `<text x="${vb[0] + vb[2] / 2}" y="${vb[1] + vb[3] / 2}" text-anchor="middle" font-size="${12 * u}" fill="#8a979e">Boş plan: başlamak için + Oda ekle veya ✎ Kalem ile duvar çiz</text>`;
   return g;
 }
 
