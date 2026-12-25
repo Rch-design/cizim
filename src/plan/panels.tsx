@@ -322,6 +322,7 @@ export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; 
             <td>Kaplanacak duvar (net, tüm yüzler)</td>
             <td>{fmNum(q.wallNet)} m²</td>
           </tr>
+          <StairRows q={q} />
           {q.plates.hyd > 0.01 && (
             <tr>
               <td>Hydro plaka yüzeyi</td>
@@ -381,5 +382,38 @@ export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; 
         Planı ve metrajı yazdır (PDF)
       </button>
     </div>
+  );
+}
+
+export function StairRows({ q }: { q: PlanQuantities }) {
+  const z = q.stairs;
+  if (!z.count) return null;
+  return (
+    <>
+      {z.tremie > 0 && (
+        <tr>
+          <td>Merdiven boşluğu (tavandan düşüldü)</td>
+          <td>{fmNum(z.tremie)} m²</td>
+        </tr>
+      )}
+      {z.lining > 0 && (
+        <tr>
+          <td>Boşluk kenar kaplaması</td>
+          <td>{fmNum(z.lining)} m²</td>
+        </tr>
+      )}
+      {z.soffit > 0 && (
+        <tr>
+          <td>Merdiven altı (rampant)</td>
+          <td>{fmNum(z.soffit)} m²</td>
+        </tr>
+      )}
+      {z.sides > 0 && (
+        <tr>
+          <td>Merdiven yan kapatma</td>
+          <td>{fmNum(z.sides)} m²</td>
+        </tr>
+      )}
+    </>
   );
 }

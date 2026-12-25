@@ -10,19 +10,21 @@ import {
   createModel,
   deleteFreeWall,
   deleteRoom,
+  deleteStair,
   recordHistory,
   separateAt,
   undo,
   type PlanModel,
 } from './model';
 import { PlanCanvas, type DimensionEdit } from './PlanCanvas';
-import { OpeningsPanel, ProjectPanel, QuantityPanel, RoomPanel, WallPanel } from './panels';
+import { OpeningsPanel, ProjectPanel, QuantityPanel, RoomPanel, StairRows, WallPanel } from './panels';
 import { planSvgStandalone } from './render';
 import { SlopeCalculator } from './SlopeCalculator';
+import { StairPanel } from './StairPanel';
 import type { Project, Pt } from './types';
 import { Modal } from '../ui/Modal';
 
-type PanelKey = 'project' | 'qty' | 'room' | 'wall' | 'openings' | 'slope';
+type PanelKey = 'project' | 'qty' | 'room' | 'wall' | 'openings' | 'stair' | 'slope';
 
 const PANELS: { key: PanelKey; label: string; icon: string }[] = [
   { key: 'project', label: 'Proje', icon: '☰' },
@@ -30,6 +32,7 @@ const PANELS: { key: PanelKey; label: string; icon: string }[] = [
   { key: 'room', label: 'Oda', icon: '▢' },
   { key: 'wall', label: 'Duvar', icon: '▥' },
   { key: 'openings', label: 'Kapı / Pencere', icon: '◫' },
+  { key: 'stair', label: 'Merdiven', icon: '⊟' },
   { key: 'slope', label: 'Çatı katı', icon: '△' },
 ];
 
@@ -59,6 +62,7 @@ export function PlanEditor({ project }: { project: Project }) {
     m.penHover = null;
     m.sel = null;
     m.selW = null;
+    m.selS = null;
     bump();
   };
 
@@ -70,8 +74,9 @@ export function PlanEditor({ project }: { project: Project }) {
           m.penStart = null;
           bump();
         } else if (m.pen) togglePen(false);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && m.selW) {
-        deleteFreeWall(m, m.selW);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && (m.selW || m.selS)) {
+        if (m.selW) deleteFreeWall(m, m.selW);
+        else if (m.selS) deleteStair(m, m.selS);
         run();
       }
     };
@@ -79,7 +84,7 @@ export function PlanEditor({ project }: { project: Project }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const q = useMemo(() => computeQuantities(p.R, p, p.W), [version, p]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = useMemo(() => computeQuantities(p.R, p, p.W, p.S), [version, p]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const content: Record<PanelKey, React.ReactNode> = {
     project: <ProjectPanel m={m} run={run} clients={clients} />,
@@ -87,6 +92,7 @@ export function PlanEditor({ project }: { project: Project }) {
     room: <RoomPanel m={m} run={run} version={version} />,
     wall: <WallPanel m={m} run={run} version={version} />,
     openings: <OpeningsPanel m={m} run={run} />,
+    stair: <StairPanel m={m} run={run} version={version} />,
     slope: <SlopeCalculator waste={p.f} plateLength={p.pb} />,
   };
 
@@ -171,6 +177,7 @@ export function PlanEditor({ project }: { project: Project }) {
               onChange={(commit) => run(commit)}
               onDimension={(d) => setDim(d)}
               onJoint={(pt) => setJoint(pt)}
+              onStair={() => setPanel('stair')}
             />
             {q.overlap && <p className="warn">Uyarı: bazı odalar üst üste biniyor, hesap fazla çıkar.</p>}
           </div>
@@ -263,7 +270,7 @@ export function PlanEditor({ project }: { project: Project }) {
 
 function PlanPrint({ project, q }: { project: Project; q: PlanQuantities }) {
   const svg = useMemo(
-    () => planSvgStandalone(project.R, project.K, project.W || [], project.name),
+    () => planSvgStandalone(project.R, project.K, project.W || [], project.S || [], project.name),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [q],
   );
@@ -289,6 +296,7 @@ function PlanPrint({ project, q }: { project: Project; q: PlanQuantities }) {
             <td>Yalıtım</td>
             <td>{fmNum(q.isolation)} m²</td>
           </tr>
+          <StairRows q={q} />
         </tbody>
       </table>
       <h2>Malzeme listesi</h2>

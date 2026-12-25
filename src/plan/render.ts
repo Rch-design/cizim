@@ -1,5 +1,6 @@
 import { cm, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
-import type { FreeWall, Pt, Room, Side, Stroke } from './types';
+import { stairCalc, stairPoint, stairRect, tremieRect } from './stairs';
+import type { FreeWall, Pt, Room, Side, Stair, Stroke } from './types';
 import { endsMeet, joints, wallLength } from './walls';
 import { SIDES } from './types';
 import { esc, fmNum } from '../lib/format';
@@ -8,9 +9,10 @@ export type ViewBox = [number, number, number, number];
 
 /** Bounding box of all rooms with a margin, used as the "fit" view. */
 /** `pad` is the empty border around the drawing, as a share of its largest side. */
-export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32): ViewBox {
-  const xs = [...R.flatMap((r) => [r.x, r.x + r.w]), ...FW.flatMap((w) => [w.a[0], w.b[0]])],
-    ys = [...R.flatMap((r) => [r.y, r.y + r.l]), ...FW.flatMap((w) => [w.a[1], w.b[1]])];
+export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32, S: Stair[] = []): ViewBox {
+  const SR = S.map(stairRect);
+  const xs = [...R.flatMap((r) => [r.x, r.x + r.w]), ...FW.flatMap((w) => [w.a[0], w.b[0]]), ...SR.flatMap((q) => [q[0], q[0] + q[2]])],
+    ys = [...R.flatMap((r) => [r.y, r.y + r.l]), ...FW.flatMap((w) => [w.a[1], w.b[1]]), ...SR.flatMap((q) => [q[1], q[1] + q[3]])];
   const a = Math.min(...xs),
     b = Math.min(...ys),
     W = Math.max(...xs) - a,
@@ -44,6 +46,8 @@ interface RenderOpts {
   selW?: string | null;
   /** wall being drawn: start point, current pointer point and thickness (cm) */
   preview?: { a: Pt; b?: Pt; th: number; snapped: boolean } | null;
+  S?: Stair[];
+  selS?: string | null;
   /** show clickable joint markers */
   showJoints?: boolean;
   /** prefix for pattern ids, so several plans can live in one document */
@@ -51,7 +55,7 @@ interface RenderOpts {
 }
 
 /** Builds the inner markup of the plan SVG. */
-export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, preview, showJoints, idPrefix = '' }: RenderOpts): string {
+export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, idPrefix = '' }: RenderOpts): string {
   const gr = idPrefix + 'gr',
     hx = idPrefix + 'hx';
   const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
@@ -91,6 +95,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, preview
   for (const w of W) g += fw(w, 2 * u, 'currentColor');
   for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d), wt(R, r, d) === 'none' ? '#c4c9cc' : `url(#${hx})`);
   for (const w of W) g += fw(w, 0, w.ty === 'dbl' ? '#dfe6ea' : `url(#${hx})`);
+  for (const z of S) g += stairSvg(z, u, z.id === selS);
   if (sel && R[c]) g += wl(R[c], sel, 3 * u, '#e8710a');
   for (const w of W) {
     if (w.id === selW) g += fw(w, 0, 'rgba(232,113,10,.55)');
@@ -283,9 +288,38 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, preview
 }
 
 /** Standalone SVG string (for print), fitted to the plan. */
-export function planSvgStandalone(R: Room[], K: Stroke[], W: FreeWall[], title: string, width = 720, height = 620): string {
-  const vb = fitBase(R, W);
+export function planSvgStandalone(R: Room[], K: Stroke[], W: FreeWall[], S: Stair[], title: string, width = 720, height = 620): string {
+  const vb = fitBase(R, W, 0.32, S);
   const u = Math.max(vb[2] / width, vb[3] / height);
-  const inner = buildPlanSvg({ R, K, W, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
+  const inner = buildPlanSvg({ R, K, W, S, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" color="#222" font-family="system-ui,sans-serif" style="width:100%;height:auto;background:#fff">${inner}</svg>`;
+}
+
+/** Stair footprint with treads, climbing arrow and the stairwell above it (dashed, crossed). */
+function stairSvg(z: Stair, u: number, selected: boolean): string {
+  const c = stairCalc(z),
+    [x, y, w, l] = stairRect(z),
+    ln = (a: number[], b: number[], sw: number, extra = '') =>
+      `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="${sw}"${extra}/>`;
+  let g = `<rect x="${x}" y="${y}" width="${w}" height="${l}" fill="#fff" stroke="currentColor" stroke-width="${1.5 * u}"/>`;
+  for (let k = 1; k < c.n - 1; k++) g += ln(stairPoint(z, k * c.going, -z.wd / 2), stairPoint(z, k * c.going, z.wd / 2), u);
+  if (z.tr) {
+    const [a, b, tw, th] = tremieRect(z, c.tremie),
+      dash = ` stroke-dasharray="${6 * u} ${4 * u}" stroke="#b4232a"`;
+    g += `<rect x="${a}" y="${b}" width="${tw}" height="${th}" fill="none" stroke="#b4232a" stroke-width="${1.5 * u}" stroke-dasharray="${6 * u} ${4 * u}"/>`;
+    g += ln([a, b], [a + tw, b + th], u, dash) + ln([a + tw, b], [a, b + th], u, dash);
+  }
+  const s0 = stairPoint(z, c.going / 2),
+    s1 = stairPoint(z, z.rn - c.going / 2),
+    L = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1,
+    dx = (s1[0] - s0[0]) / L,
+    dy = (s1[1] - s0[1]) / L;
+  g += `<circle cx="${s0[0]}" cy="${s0[1]}" r="${3 * u}" fill="currentColor"/>` + ln(s0, s1, 1.5 * u);
+  g += `<path d="M${s1[0]} ${s1[1]}L${s1[0] - dx * 9 * u - dy * 5 * u} ${s1[1] - dy * 9 * u + dx * 5 * u}L${s1[0] - dx * 9 * u + dy * 5 * u} ${s1[1] - dy * 9 * u - dx * 5 * u}Z" fill="currentColor"/>`;
+  const [tx, ty] = stairPoint(z, z.rn * 0.3, z.wd / 2 + 4 * u),
+    vert = z.dir === 'A' || z.dir === 'C';
+  g += `<text x="${tx}" y="${ty}" font-size="${8 * u}" fill="#1f5f9a" text-anchor="${vert ? 'start' : 'middle'}" ${vert ? '' : `dy="${8 * u}"`}>${c.n} × ${fmNum(c.riser * 100)} cm</text>`;
+  if (selected)
+    g += `<rect x="${x}" y="${y}" width="${w}" height="${l}" fill="rgba(232,113,10,.12)" stroke="#e8710a" stroke-width="${3 * u}"/>`;
+  return g;
 }

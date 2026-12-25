@@ -749,3 +749,71 @@ ul.list li {
     max-height: 170mm;
   }
 }
+
+/* ---------- stairs ---------- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.chips .btn[aria-pressed='true'] {
+  background: var(--acc-2);
+  color: var(--acc);
+  border-color: var(--acc);
+}
+.stair-form {
+  margin-top: 12px;
+}
+.stair-form h4 {
+  margin: 16px 0 8px;
+}
+.stair-kpis {
+  margin-top: 10px;
+}
+.stair-kpis div.ok,
+.stair-kpis div.bad {
+  color: inherit;
+  font-weight: inherit;
+}
+.stair-kpis div.ok {
+  background: #e6f4ea;
+}
+.stair-kpis div.bad {
+  background: #fdecea;
+}
+.stair-kpis div.bad b {
+  color: var(--warn);
+}
+.warn-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff4ea;
+  border: 1px solid #f3c79f;
+  font-size: 0.85rem;
+  color: #8a4b12;
+}
+.warn-box p {
+  margin: 0 0 8px;
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+label.check input {
+  width: 18px;
+  min-height: 18px;
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--acc);
+  text-decoration: underline;
+  cursor: pointer;
+}

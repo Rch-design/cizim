@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
 import { addFreeWall, type PlanModel } from './model';
+import { insideStair, stairRect } from './stairs';
 import { dist, joints, snapPoint } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
 import type { Opening, Pt, Room, Side } from './types';
@@ -25,9 +26,11 @@ interface Props {
   onDimension: (e: DimensionEdit) => void;
   /** a joint between two walls was clicked in selection mode */
   onJoint: (p: Pt) => void;
+  /** a stair was selected on the plan */
+  onStair?: () => void;
 }
 
-export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props) {
+export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const draw = () => {
@@ -35,7 +38,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
     if (!svg) return;
     const R = m.p.R;
     const W = m.p.W || [];
-    if ((!m.drag && !m.penStart) || !m.base) m.base = fitBase(R, W, m.pen ? 0.75 : 0.32);
+    if ((!m.drag && !m.penStart) || !m.base) m.base = fitBase(R, W, m.pen ? 0.75 : 0.32, m.p.S || []);
     const vb = viewBox(m.base, m.z, m.px, m.py);
     svg.setAttribute('viewBox', vb.join(' '));
     const u = Math.max(vb[2] / (svg.clientWidth || 340), vb[3] / (svg.clientHeight || 400));
@@ -51,6 +54,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
       c: m.c,
       sel: m.sel,
       selW: m.selW,
+      S: m.p.S || [],
+      selS: m.selS,
       preview,
       showJoints: !m.pen,
       vb,
@@ -128,6 +133,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
       const sp = snapPoint(R, W, [x, y], snapTol, m.penStart?.p);
       m.sel = null;
       m.selW = null;
+      m.selS = null;
       if (!m.penStart) {
         m.penStart = sp;
         m.penHover = null;
@@ -146,6 +152,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
       if (dist(j.p, [x, y]) < 10 * u) {
         m.sel = null;
         m.selW = null;
+        m.selS = null;
         onJoint(j.p);
         onChange(false);
         return;
@@ -157,6 +164,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
         t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / l2));
       if (Math.hypot(x - (w.a[0] + t * dx), y - (w.a[1] + t * dy)) < w.th / 200 + 8 * u) {
         m.sel = null;
+        m.selS = null;
         m.selW = w.id;
         onChange(false);
         return;
@@ -189,6 +197,17 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
       }
       if (best) break;
     }
+    if (!best)
+      for (const z of [...(m.p.S || [])].reverse())
+        if (insideStair(z, x, y)) {
+          m.selS = z.id;
+          m.drag = { moveS: z, dx: x - z.x, dy: y - z.y };
+          capture(e);
+          onStair?.();
+          onChange(false);
+          return;
+        }
+    m.selS = null;
     const i = best ? best.i : R.findIndex((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.l);
     if (i < 0) {
       m.drag = { pan: [e.clientX, e.clientY], px: m.px, py: m.py };
@@ -247,6 +266,21 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props
       const { op, r, s, d } = drag,
         g = edge(r!, s!);
       op.p = Math.max(0, Math.min(snap((g[0] ? x : y) - d! - g[2]), len(r!, s!) - op.w));
+    } else if (drag.moveS) {
+      const z = drag.moveS;
+      z.x = snap(x - drag.dx!);
+      z.y = snap(y - drag.dy!);
+      const [, , w, l] = stairRect(z);
+      for (const q of R) {
+        for (const a of [q.x, q.x + q.w]) {
+          if (Math.abs(z.x - a) < 0.2) z.x = a;
+          if (Math.abs(z.x + w - a) < 0.2) z.x = a - w;
+        }
+        for (const b of [q.y, q.y + q.l]) {
+          if (Math.abs(z.y - b) < 0.2) z.y = b;
+          if (Math.abs(z.y + l - b) < 0.2) z.y = b - l;
+        }
+      }
     } else if (drag.move) {
       const r = drag.move;
       r.x = snap(x - drag.dx!);

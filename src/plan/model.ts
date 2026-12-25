@@ -1,6 +1,6 @@
 import { edge, lap, match, places } from './geometry';
 import type { ViewBox } from './render';
-import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stroke } from './types';
+import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stair, Stroke } from './types';
 import { dist, joinHalf, samePoint, type Snap } from './walls';
 import { uid } from '../lib/format';
 import { SIDES } from './types';
@@ -20,6 +20,7 @@ export interface Drag {
   s?: Side;
   d?: number;
   move?: Room;
+  moveS?: Stair;
   dx?: number;
   dy?: number;
   list?: [Room, Side][];
@@ -40,6 +41,8 @@ export interface PlanModel {
   penHover: Snap | null;
   /** selected free wall id */
   selW: string | null;
+  /** selected stair id */
+  selS: string | null;
   hist: string[];
   last: string;
   z: number;
@@ -53,6 +56,7 @@ export interface PlanModel {
 export function createModel(p: Project): PlanModel {
   const copy = structuredClone(p);
   copy.W = copy.W || [];
+  copy.S = copy.S || [];
   return {
     p: copy,
     c: 0,
@@ -62,6 +66,7 @@ export function createModel(p: Project): PlanModel {
     penStart: null,
     penHover: null,
     selW: null,
+    selS: null,
     hist: [],
     last: snapshot(copy),
     z: 1,
@@ -73,7 +78,7 @@ export function createModel(p: Project): PlanModel {
   };
 }
 
-const snapshot = (p: Project) => JSON.stringify({ R: p.R, K: p.K, W: p.W || [] });
+const snapshot = (p: Project) => JSON.stringify({ R: p.R, K: p.K, W: p.W || [], S: p.S || [] });
 
 /** Records an undo step if the geometry changed. Returns true when something changed. */
 export function recordHistory(m: PlanModel): boolean {
@@ -92,13 +97,15 @@ export function undo(m: PlanModel) {
   const prev = m.hist.pop();
   if (!prev) return;
   m.last = prev;
-  const { R, K, W } = JSON.parse(prev);
+  const { R, K, W, S } = JSON.parse(prev);
   m.p.R = R;
   m.p.K = K;
   m.p.W = W || [];
+  m.p.S = S || [];
   m.c = Math.min(m.c, R.length - 1);
   m.sel = null;
   m.selW = null;
+  m.selS = null;
   m.penStart = null;
   m.drag = null;
 }
@@ -264,4 +271,40 @@ export function setFreeWallLength(m: PlanModel, id: string, L: number) {
   const cur = dist(w.a, w.b) || 1;
   w.b = [+(w.a[0] + ((w.b[0] - w.a[0]) * L) / cur).toFixed(3), +(w.a[1] + ((w.b[1] - w.a[1]) * L) / cur).toFixed(3)];
   delete w.jb;
+}
+
+/** Adds a stair inside the selected room, against its top-left corner, and selects it. */
+export function addStair(m: PlanModel): Stair {
+  const r = m.p.R[m.c] || m.p.R[0];
+  const z: Stair = {
+    id: uid('s'),
+    x: r ? r.x : 0,
+    y: r ? r.y : 0,
+    wd: 0.9,
+    rn: 3.5,
+    dir: 'A',
+    H: Math.round(((m.p.h || 2.5) + 0.2) * 100) / 100,
+    e: 20,
+    tr: true,
+    trH: 30,
+    soffit: false,
+    side: 0,
+  };
+  z.rn = Math.round((Math.max(2, Math.round(z.H / 0.175)) - 1) * 0.25 * 100) / 100;
+  if (r) {
+    const along = r.l >= z.rn || r.l >= r.w;
+    if (!along) z.dir = 'B';
+    z.wd = Math.min(z.wd, along ? r.w : r.l);
+    z.rn = Math.min(z.rn, along ? r.l : r.w);
+  }
+  (m.p.S = m.p.S || []).push(z);
+  m.selS = z.id;
+  m.sel = null;
+  m.selW = null;
+  return z;
+}
+
+export function deleteStair(m: PlanModel, id: string) {
+  m.p.S = (m.p.S || []).filter((z) => z.id !== id);
+  if (m.selS === id) m.selS = null;
 }

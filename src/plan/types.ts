@@ -52,6 +52,34 @@ export interface FreeWall {
   jb?: JoinRef;
 }
 
+/** A straight stair with its stairwell (trémie) in the ceiling above. */
+export interface Stair {
+  id: string;
+  /** top-left corner of the footprint (plan metres) */
+  x: number;
+  y: number;
+  /** width across the steps (m) */
+  wd: number;
+  /** horizontal run, first to last nosing (m) */
+  rn: number;
+  /** climbing direction: towards wall A (up), B (right), C (down), D (left) of the plan */
+  dir: Side;
+  /** floor-to-floor height (m) */
+  H: number;
+  /** upper floor slab thickness (cm) */
+  e: number;
+  /** has a stairwell opening in the ceiling */
+  tr: boolean;
+  /** stairwell length along the run (m); undefined = minimum for 2 m headroom */
+  tl?: number;
+  /** height of the plasterboard lining around the stairwell edge (cm) */
+  trH: number;
+  /** plasterboard under the flight (rampant) */
+  soffit: boolean;
+  /** number of closed triangular sides under the flight */
+  side: 0 | 1 | 2;
+}
+
 export interface PlanSettings {
   /** ceiling height (m) */
   h: number;
@@ -75,6 +103,7 @@ export interface Project extends PlanSettings {
   K: Stroke[];
   /** walls drawn with the pen */
   W?: FreeWall[];
+  S?: Stair[];
   createdAt: number;
   updatedAt: number;
 }

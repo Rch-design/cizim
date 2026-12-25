@@ -61,7 +61,7 @@ export function ProjectsPage() {
       )}
       <div className="cards">
         {sorted.map((p) => {
-          const q = computeQuantities(p.R, p, p.W);
+          const q = computeQuantities(p.R, p, p.W, p.S);
           return (
             <article key={p.id} className="card item-card" onClick={() => navigate('/plans/' + p.id)}>
               <div>

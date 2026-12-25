@@ -1,5 +1,6 @@
 import { edge, joined, lap, match, places, solid, up, wt } from './geometry';
-import type { FreeWall, PlanSettings, PlateType, Room, Side } from './types';
+import { stairCalc, type StairQuantities } from './stairs';
+import type { FreeWall, PlanSettings, PlateType, Room, Side, Stair } from './types';
 import { effectiveLength } from './walls';
 import { SIDES } from './types';
 
@@ -44,10 +45,11 @@ export interface PlanQuantities {
   floor: number;
   openings: number;
   overlap: boolean;
+  stairs: StairQuantities;
   materials: MaterialLine[];
 }
 
-export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []): PlanQuantities {
+export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = [], S: Stair[] = []): PlanQuantities {
   const h = Math.max(0, s.h || 0);
   const sp = s.sp || 0.6;
   const f = 1 + Math.max(0, s.f || 0) / 100;
@@ -154,6 +156,33 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
     st += up(L / sp) + 1;
   }
 
+  const stairs: StairQuantities = { count: S.length, tremie: 0, lining: 0, soffit: 0, sides: 0 };
+  let stairRail = 0;
+  for (const z of S) {
+    const c = stairCalc(z);
+    if (z.tr) {
+      if (P) {
+        const a = z.wd * c.tremie;
+        stairs.tremie += a;
+        ceil -= a;
+        pl.std -= a;
+      }
+      const per = 2 * (z.wd + c.tremie);
+      stairs.lining += (per * Math.max(0, z.trH || 0)) / 100;
+      corn += per;
+    }
+    if (z.soffit) {
+      stairs.soffit += z.wd * c.flight;
+      four += (up(c.flight / 0.5) + 1) * z.wd;
+    }
+    if (z.side) {
+      stairs.sides += (z.side * z.rn * z.H) / 2;
+      st += z.side * (up(z.rn / sp) + 1);
+      stairRail += z.side * (z.rn + c.flight);
+    }
+  }
+  pl.std += stairs.lining + stairs.soffit + stairs.sides;
+
   const A = Math.max(0, pl.std + pl.hyd + pl.feu);
   const wall = Math.max(0, A - ceil);
   const isolationNet = (M ? Math.max(0, frame * h - open) : 0) + ceil;
@@ -166,7 +195,7 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
   ];
   for (const [t, key, label] of plateNames)
     if (pl[t] > 0.01) m.push({ key, label, qty: up((pl[t] * f) / (1.2 * pbLen)), unit: 'adet' });
-  if (M)
+  if (M || stairRail)
     m.push(
       {
         key: 'montant',
@@ -174,14 +203,11 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
         qty: up(Math.max(0, st) * f * Math.max(1, up(h / 3))),
         unit: 'boy',
       },
-      { key: 'rail', label: 'Alt ve üst ray (rail)', qty: up((Math.max(0, 2 * frame - frameDoor) * f) / 3), unit: 'boy' },
+      { key: 'rail', label: 'Alt ve üst ray (rail)', qty: up((Math.max(0, (M ? 2 * frame - frameDoor : 0) + stairRail) * f) / 3), unit: 'boy' },
     );
-  if (P)
-    m.push(
-      { key: 'fourrure', label: 'Tavan profili (fourrure)', qty: up((four * f) / 3), unit: 'boy' },
-      { key: 'corniere', label: 'Kenar profili (cornière)', qty: up((corn * f) / 3), unit: 'boy' },
-      { key: 'suspente', label: 'Askı (suspente)', qty: up(hang * f), unit: 'adet' },
-    );
+  if (four > 0) m.push({ key: 'fourrure', label: 'Tavan profili (fourrure)', qty: up((four * f) / 3), unit: 'boy' });
+  if (corn > 0) m.push({ key: 'corniere', label: 'Kenar profili (cornière)', qty: up((corn * f) / 3), unit: 'boy' });
+  if (P) m.push({ key: 'suspente', label: 'Askı (suspente)', qty: up(hang * f), unit: 'adet' });
   m.push(
     { key: 'vis', label: 'Vida (vis 25 mm)', qty: up((wall * 12 + ceil * 17) * f), unit: 'adet' },
     { key: 'bande', label: 'Derz bandı (bande)', qty: up(A * 1.5 * f), unit: 'm' },
@@ -192,7 +218,7 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
   return {
     rooms: R.length,
     wallNet: wall,
-    ceiling: ceil,
+    ceiling: Math.max(0, ceil),
     doublage: Math.max(0, face.dbl),
     cloison: Math.max(0, face.clo / 2),
     isolation: s.iso ? isolationNet : 0,
@@ -200,6 +226,7 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
     floor,
     openings,
     overlap: over,
+    stairs,
     materials: m,
   };
 }
