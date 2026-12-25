@@ -97,6 +97,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     const R = m.p.R;
+    // a release can land on a dialog instead of the plan; a new gesture starts with no fingers down
+    if (e.isPrimary) m.fingers.clear();
     m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const target = e.target as SVGElement;
     const D = target.dataset || {};
@@ -231,6 +233,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         m.sel = null;
         m.selW = null;
         m.selS = null;
+        m.fingers.delete(e.pointerId);
         onJoint(j.p);
         onChange(false);
         return;
