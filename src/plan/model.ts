@@ -1,7 +1,7 @@
 import { edge, lap, match, places } from './geometry';
 import type { ViewBox } from './render';
 import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stair, Stroke } from './types';
-import { dist, endsAt, joinHalf, samePoint, type Snap } from './walls';
+import { dist, endsAt, followEnd, joinHalf, samePoint, type Snap } from './walls';
 import { uid } from '../lib/format';
 import { SIDES } from './types';
 
@@ -32,6 +32,8 @@ export interface Drag {
   /** pointer start (screen px) and whether it travelled far enough to count as a drag */
   c0?: [number, number];
   moved?: boolean;
+  /** wall end under a touch that is not yet held long enough to drag it */
+  tap?: Pt;
 }
 
 export type EndRef = [FreeWall, 'a' | 'b'];
@@ -44,6 +46,8 @@ export interface PlanModel {
   c: number;
   sel: Side | null;
   pen: boolean;
+  /** pen draws at any angle instead of only horizontal / vertical */
+  free: boolean;
   /** pen wall thickness (cm) */
   penTh: number;
   /** first point of the wall being drawn */
@@ -75,6 +79,7 @@ export function createModel(p: Project): PlanModel {
     c: 0,
     sel: null,
     pen: false,
+    free: false,
     penTh: 7,
     penStart: null,
     penHover: null,
@@ -241,6 +246,7 @@ export function addFreeWall(m: PlanModel, a: Snap, b: Snap): boolean {
   const w: FreeWall = { id: uid('w'), a: a.p, b: b.p, th: m.penTh > 0 ? m.penTh : 7, ty: 'clo' };
   if (a.join) w.ja = a.join;
   if (b.join) w.jb = b.join;
+  if (m.free) w.fa = true;
   (m.p.W = m.p.W || []).push(w);
   return true;
 }
@@ -288,7 +294,20 @@ export function setFreeWallLength(m: PlanModel, id: string, L: number) {
   // walls ending on the moving end come along, so the corner stays closed
   const follow = endsAt(W, w.b, w);
   w.b = [+(w.a[0] + ((w.b[0] - w.a[0]) * L) / cur).toFixed(3), +(w.a[1] + ((w.b[1] - w.a[1]) * L) / cur).toFixed(3)];
-  for (const [o, e] of follow) o[e] = [w.b[0], w.b[1]];
+  for (const [o, e] of follow) followEnd(o, e, w.b);
+  if (!follow.length) delete w.jb;
+}
+
+/** Turns a pen wall to `deg` degrees (0 = right, 90 = up) around its start; the end keeps the length. */
+export function setFreeWallAngle(m: PlanModel, id: string, deg: number) {
+  const w = (m.p.W || []).find((x) => x.id === id);
+  if (!w) return;
+  const L = dist(w.a, w.b),
+    W = m.p.W || [],
+    follow = endsAt(W, w.b, w),
+    r = (deg * Math.PI) / 180;
+  w.b = [+(w.a[0] + Math.cos(r) * L).toFixed(3), +(w.a[1] - Math.sin(r) * L).toFixed(3)];
+  for (const [o, e] of follow) followEnd(o, e, w.b);
   if (!follow.length) delete w.jb;
 }
 

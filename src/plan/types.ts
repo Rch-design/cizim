@@ -52,6 +52,8 @@ export interface FreeWall {
   ty: 'clo' | 'dbl';
   ja?: JoinRef;
   jb?: JoinRef;
+  /** free angle: dragging an end may rotate the wall; otherwise it keeps its direction */
+  fa?: boolean;
   /** locked: cannot be moved, resized or deleted */
   lk?: boolean;
 }

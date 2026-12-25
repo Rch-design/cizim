@@ -16,6 +16,7 @@ import {
   recordHistory,
   selection,
   separateAt,
+  setFreeWallAngle,
   setFreeWallLength,
   toggleLock,
   undo,
@@ -24,7 +25,7 @@ import {
 import { PlanCanvas, type DimensionEdit } from './PlanCanvas';
 import { OpeningsPanel, ProjectPanel, QuantityPanel, RoomPanel, StairRows, WallPanel } from './panels';
 import { planSvgStandalone } from './render';
-import { wallLength } from './walls';
+import { wallAngle, wallLength } from './walls';
 import { DistoButton, DistoStatusBar } from './DistoControls';
 import { SlopeCalculator } from './SlopeCalculator';
 import { StairPanel } from './StairPanel';
@@ -58,6 +59,7 @@ export function PlanEditor({ project }: { project: Project }) {
   const [note, setNote] = useState('');
   const [wlen, setWlen] = useState<{ id: string; value: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [ang, setAng] = useState<{ id: string; deg: number; free: boolean } | null>(null);
   const noteTimer = useRef(0);
 
   /** Re-render and, when no drag is in progress, persist + record undo. */
@@ -80,6 +82,10 @@ export function PlanEditor({ project }: { project: Project }) {
     duplicate: () => duplicateSelection(m) && (run(), flash('Çoğaltıldı')),
     remove: () =>
       canDelete(m) ? (deleteSelection(m), run(), flash('Silindi')) : selection(m)?.v.lk && flash('Kilitli: önce kilidi aç'),
+    angle: () => {
+      const w = (p.W || []).find((x) => x.id === m.selW);
+      if (w) setAng({ id: w.id, deg: wallAngle(w), free: !!w.fa });
+    },
     lock: () => toggleLock(m) && (run(), flash(selection(m)?.v.lk ? 'Kilitlendi' : 'Kilit açıldı')),
   };
 
@@ -202,6 +208,14 @@ export function PlanEditor({ project }: { project: Project }) {
                     }}
                   />
                 </label>
+                <button
+                  className="btn small"
+                  aria-pressed={!m.free}
+                  onClick={() => ((m.free = !m.free), bump())}
+                  title={m.free ? 'Şu an her açıda çizer; dokun: sadece yatay/dikey' : 'Şu an sadece yatay/dikey çizer; dokun: serbest açı'}
+                >
+                  {m.free ? '∠ Serbest açı' : '📐 90°'}
+                </button>
                 <span className="pen-help">
                   {m.penStart
                     ? 'Bitiş noktasına tıkla. Bir duvarın üstüne gelirse otomatik birleşir. Esc: iptal'
@@ -300,6 +314,46 @@ export function PlanEditor({ project }: { project: Project }) {
             flash(msg);
           }}
         />
+      )}
+      {ang && (
+        <Modal title="Duvar açısı" onClose={() => setAng(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const w = (p.W || []).find((x) => x.id === ang.id);
+              if (w) {
+                setFreeWallAngle(m, ang.id, ang.deg);
+                w.fa = ang.free || undefined;
+              }
+              setAng(null);
+              run();
+              flash(`Açı ${ang.deg}°`);
+            }}
+          >
+            <label>
+              Açı (derece)
+              <NumInput autoFocus value={ang.deg} onFocus={(e) => e.target.select()} onValue={(v) => setAng({ ...ang, deg: v })} />
+            </label>
+            <div className="chips">
+              {[0, 90, 180, 270, 45, 135].map((d) => (
+                <button type="button" key={d} className="btn small" aria-pressed={ang.deg === d} onClick={() => setAng({ ...ang, deg: d })}>
+                  {d}°
+                </button>
+              ))}
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={ang.free} onChange={(e) => setAng({ ...ang, free: e.target.checked })} />
+              Serbest açı: ucu sürüklerken duvar dönebilsin
+            </label>
+            <p className="hint">0° sağa, 90° yukarı. Başlangıç ucu yerinde kalır, duvar onun etrafında döner. Serbest açı kapalıyken duvar yönünü korur.</p>
+            <div className="row-end">
+              <button type="button" className="btn ghost" onClick={() => setAng(null)}>
+                Vazgeç
+              </button>
+              <button className="btn primary">Uygula</button>
+            </div>
+          </form>
+        </Modal>
       )}
       {wlen && (
         <Modal title="Duvar uzunluğu" onClose={() => setWlen(null)}>
@@ -406,7 +460,7 @@ function SelectionBar({
 }: {
   m: PlanModel;
   note: string;
-  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove' | 'lock', () => unknown>;
+  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove' | 'lock' | 'angle', () => unknown>;
 }) {
   const s = selection(m);
   const name = !s
@@ -431,6 +485,11 @@ function SelectionBar({
       <button className="btn small" disabled={!s} onClick={actions.duplicate} title="Çoğalt (Ctrl+D)">
         ⊕ Çoğalt
       </button>
+      {s?.k === 'wall' && (
+        <button className="btn small" disabled={!!s.v.lk} onClick={actions.angle} title="Duvarın açısını değiştir">
+          ∠ {Math.round(wallAngle(s.v))}°{s.v.fa ? ' serbest' : ''}
+        </button>
+      )}
       <button className="btn small" disabled={!s} aria-pressed={!!s?.v.lk} onClick={actions.lock} title={s?.v.lk ? 'Kilidi aç' : 'Kilitle: taşınamaz, boyutu değişmez, silinemez'}>
         {s?.v.lk ? '🔒 Kilitli' : '🔓 Kilitle'}
       </button>

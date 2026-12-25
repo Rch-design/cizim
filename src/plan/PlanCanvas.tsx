@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
 import { addFreeWall, type Drag, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
-import { dist, endsAt, joints, samePoint, snapPoint } from './walls';
+import { dist, endsAt, followEnd, joints, samePoint, snapPoint, wallLength } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
 import type { FreeWall, Opening, Pt, Room, Side } from './types';
 import { SIDES } from './types';
@@ -201,7 +201,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     };
     if (m.pen) {
       const snapTol = 12 * u;
-      const sp = snapPoint(R, W, [x, y], snapTol, m.penStart?.p);
+      const sp = snapPoint(R, W, [x, y], snapTol, m.penStart?.p, !m.free);
       m.sel = null;
       m.selW = null;
       m.selS = null;
@@ -235,15 +235,27 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       }
       return;
     }
+    // a press near a wall end grabs that end (the selected wall wins ties); short walls keep a middle to grab
     const cur = W.find((w) => w.id === m.selW);
-    if (cur && !cur.lk)
-      for (const end of ['a', 'b'] as const)
-        if (dist(cur[end], [x, y]) < 12 * k * u) {
-          m.drag = arm(grabEnd(cur, end));
-          capture(e);
-          onChange(false);
-          return;
+    let near: { w: FreeWall; end: 'a' | 'b'; d: number } | null = null;
+    for (const w of cur ? [cur, ...W.filter((q) => q !== cur)] : W)
+      if (!w.lk)
+        for (const end of ['a', 'b'] as const) {
+          const d = dist(w[end], [x, y]);
+          if (d < Math.min(16 * k * u, wallLength(w) / 3) && (!near || d < near.d - 1e-9)) near = { w, end, d };
         }
+    if (near) {
+      m.sel = null;
+      m.selS = null;
+      m.selW = near.w.id;
+      const d = arm(grabEnd(near.w, near.end));
+      // a quick tap on a joined end still offers to separate the walls
+      if (d.pan) d.tap = near.w[near.end];
+      m.drag = d;
+      capture(e);
+      onChange(false);
+      return;
+    }
     for (const j of joints(W))
       if (dist(j.p, [x, y]) < 10 * k * u) {
         m.sel = null;
@@ -331,7 +343,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     if (m.pen && !(drag && (drag.pinch || drag.wEnd || drag.wMove))) {
       const [x, y] = pt(e),
         u = 1 / svgRef.current!.getScreenCTM()!.a;
-      m.penHover = snapPoint(m.p.R, m.p.W || [], [x, y], 12 * u, m.penStart?.p);
+      m.penHover = snapPoint(m.p.R, m.p.W || [], [x, y], 12 * u, m.penStart?.p, !m.free);
       draw();
       return;
     }
@@ -362,13 +374,25 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         const { w, end, others } = drag.wEnd,
           other = end === 'a' ? w.b : w.a,
           skip = new Set([w, ...others.map((o) => o[0])]),
-          sp = snapPoint(R, W.filter((q) => !skip.has(q)), [x, y], 12 * u, other);
+          rest = W.filter((q) => !skip.has(q)),
+          L = dist(w[end], other) || 1,
+          ux = (w[end][0] - other[0]) / L,
+          uy = (w[end][1] - other[1]) / L,
+          // a wall without a free angle only slides its end along its own line
+          t = Math.max(0.1, (x - other[0]) * ux + (y - other[1]) * uy),
+          onLine: Pt = [other[0] + ux * t, other[1] + uy * t],
+          straight = Math.abs(ux) < 1e-6 || Math.abs(uy) < 1e-6,
+          sp = w.fa
+            ? snapPoint(R, rest, [x, y], 12 * u, other)
+            : straight
+              ? snapPoint(R, rest, onLine, 12 * u, other, true)
+              : { p: [+onLine[0].toFixed(3), +onLine[1].toFixed(3)] as Pt };
         if (dist(sp.p, other) >= 0.1) {
           w[end] = sp.p;
           const k = end === 'a' ? 'ja' : 'jb';
           if (sp.join) w[k] = sp.join;
           else if (!others.length) delete w[k];
-          for (const [o, oe] of others) o[oe] = [sp.p[0], sp.p[1]];
+          for (const [o, oe] of others) followEnd(o, oe, sp.p);
         }
       } else {
         const { w, from, a0, b0, fa, fb } = drag.wMove!,
@@ -378,8 +402,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         w.b = [+(b0[0] + dx).toFixed(3), +(b0[1] + dy).toFixed(3)];
         if (!fa.length) delete w.ja;
         if (!fb.length) delete w.jb;
-        for (const [o, oe] of fa) o[oe] = [w.a[0], w.a[1]];
-        for (const [o, oe] of fb) o[oe] = [w.b[0], w.b[1]];
+        for (const [o, oe] of fa) followEnd(o, oe, w.a);
+        for (const [o, oe] of fb) followEnd(o, oe, w.b);
       }
       onChange(false);
       return;
@@ -468,7 +492,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
           u = 1 / svgRef.current!.getScreenCTM()!.a;
         for (const [end, k, f] of [['a', 'ja', fa], ['b', 'jb', fb]] as const) {
           if (f.length) continue;
-          const sp = snapPoint(m.p.R, W, w[end], 10 * u);
+          const sp = snapPoint(m.p.R, W, w[end], 10 * u, end === 'a' ? w.b : w.a, !w.fa);
           if (sp.join && dist(sp.p, w[end]) < 10 * u) {
             w[end] = sp.p;
             w[k] = sp.join;
@@ -477,6 +501,10 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       }
       onChange(true);
       return;
+    }
+    if (drag?.tap && !m.pen && Math.hypot(e.clientX - drag.pan![0], e.clientY - drag.pan![1]) <= 8) {
+      const j = joints(m.p.W || []).find((q) => samePoint(q.p, drag.tap!));
+      if (j) onJoint(j.p);
     }
     if (drag?.pen) {
       // press-drag-release draws the wall in one gesture (touch screens have no hover)
