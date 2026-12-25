@@ -197,7 +197,7 @@ export function PlanEditor({ project }: { project: Project }) {
                 <span className="pen-help">
                   {m.penStart
                     ? 'Bitiş noktasına tıkla. Bir duvarın üstüne gelirse otomatik birleşir. Esc: iptal'
-                    : 'Başlangıç noktasına tıkla (veya basılı tutup sürükle). Duvarın üstünden başlarsan otomatik birleşir.'}
+                    : 'Başlangıç noktasına tıkla (veya basılı tutup sürükle). Mevcut duvarı taşımak için üstüne basılı tut, titreyince sürükle.'}
                 </span>
                 <button className="btn small" onClick={() => togglePen(false)}>
                   Bitir
