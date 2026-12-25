@@ -28,6 +28,8 @@ export interface Drag {
 }
 
 /** Mutable editor state. Mutated in place by pointer handlers, then re-rendered. */
+export type Clip = { k: 'room'; v: Room } | { k: 'wall'; v: FreeWall } | { k: 'stair'; v: Stair };
+
 export interface PlanModel {
   p: Project;
   c: number;
@@ -43,6 +45,8 @@ export interface PlanModel {
   selW: string | null;
   /** selected stair id */
   selS: string | null;
+  /** copied object, pasted with an offset */
+  clip: Clip | null;
   hist: string[];
   last: string;
   z: number;
@@ -67,6 +71,7 @@ export function createModel(p: Project): PlanModel {
     penHover: null,
     selW: null,
     selS: null,
+    clip: null,
     hist: [],
     last: snapshot(copy),
     z: 1,
@@ -307,4 +312,98 @@ export function addStair(m: PlanModel): Stair {
 export function deleteStair(m: PlanModel, id: string) {
   m.p.S = (m.p.S || []).filter((z) => z.id !== id);
   if (m.selS === id) m.selS = null;
+}
+
+export type SelectionKind = 'room' | 'wall' | 'stair';
+
+/** What copy / duplicate / delete act on: the selected pen wall or stair, otherwise the current room. */
+export function selection(m: PlanModel): Clip | null {
+  const w = (m.p.W || []).find((x) => x.id === m.selW);
+  if (w) return { k: 'wall', v: w };
+  const z = (m.p.S || []).find((x) => x.id === m.selS);
+  if (z) return { k: 'stair', v: z };
+  const r = m.p.R[m.c];
+  return r ? { k: 'room', v: r } : null;
+}
+
+export function canDelete(m: PlanModel): boolean {
+  const s = selection(m);
+  return !!s && (s.k !== 'room' || m.p.R.length > 1);
+}
+
+export function deleteSelection(m: PlanModel) {
+  const s = selection(m);
+  if (!s) return;
+  if (s.k === 'wall') deleteFreeWall(m, s.v.id);
+  else if (s.k === 'stair') deleteStair(m, s.v.id);
+  else deleteRoom(m);
+}
+
+export function copySelection(m: PlanModel): boolean {
+  const s = selection(m);
+  if (!s) return false;
+  m.clip = structuredClone(s);
+  return true;
+}
+
+/** Inserts a copy of `c` next to the original and selects it. */
+function insertCopy(m: PlanModel, c: Clip) {
+  const v = structuredClone(c.v);
+  m.sel = null;
+  m.selW = null;
+  m.selS = null;
+  if (c.k === 'room') {
+    const r = v as Room,
+      R = m.p.R;
+    delete r.g;
+    r.x = Math.max(...R.map((q) => q.x + q.w));
+    r.n = nextRoomName(R, r.n);
+    R.push(r);
+    m.c = R.length - 1;
+  } else if (c.k === 'wall') {
+    const w = v as FreeWall,
+      W = (m.p.W = m.p.W || []);
+    let d = 0.3;
+    while (W.some((x) => samePoint(x.a, [w.a[0] + d, w.a[1] + d]))) d += 0.3;
+    w.id = uid('w');
+    delete w.ja;
+    delete w.jb;
+    w.a = [+(w.a[0] + d).toFixed(3), +(w.a[1] + d).toFixed(3)];
+    w.b = [+(w.b[0] + d).toFixed(3), +(w.b[1] + d).toFixed(3)];
+    W.push(w);
+    m.selW = w.id;
+  } else {
+    const z = v as Stair,
+      S = (m.p.S = m.p.S || []);
+    z.id = uid('s');
+    const vert = z.dir === 'A' || z.dir === 'C',
+      step = z.wd + 0.1;
+    do {
+      if (vert) z.x = +(z.x + step).toFixed(2);
+      else z.y = +(z.y + step).toFixed(2);
+    } while (S.some((q) => Math.abs(q.x - z.x) < 0.01 && Math.abs(q.y - z.y) < 0.01));
+    S.push(z);
+    m.selS = z.id;
+  }
+}
+
+function nextRoomName(R: Room[], base: string) {
+  const stem = base.replace(/ \(\d+\)$/, '');
+  for (let i = 2; ; i++) {
+    const n = `${stem} (${i})`;
+    if (!R.some((r) => r.n === n)) return n;
+  }
+}
+
+export function pasteClip(m: PlanModel): boolean {
+  if (!m.clip) return false;
+  insertCopy(m, m.clip);
+  return true;
+}
+
+export function duplicateSelection(m: PlanModel): boolean {
+  const s = selection(m);
+  if (!s) return false;
+  insertCopy(m, s);
+  return true;
 }

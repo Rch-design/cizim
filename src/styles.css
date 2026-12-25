@@ -817,3 +817,65 @@ label.check input {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ---------- selection bar ---------- */
+.sel-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+.sel-name {
+  font-size: 0.85rem;
+  color: var(--mut);
+  margin-right: auto;
+}
+.sel-name b {
+  color: var(--ink);
+}
+.sel-note {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+/* ---------- laser meter ---------- */
+.disto-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--acc);
+  background: var(--acc-2);
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+}
+.disto-bar.err {
+  color: var(--warn);
+  background: #fdecea;
+}
+.disto-last {
+  animation: disto-flash 0.8s ease-out;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+@keyframes disto-flash {
+  from {
+    background: #ffd59e;
+  }
+  to {
+    background: transparent;
+  }
+}
+.help-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  line-height: 1.6;
+}

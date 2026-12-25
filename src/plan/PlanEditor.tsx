@@ -8,10 +8,13 @@ import {
   addRoom,
   applyDimension,
   createModel,
-  deleteFreeWall,
-  deleteRoom,
-  deleteStair,
+  canDelete,
+  copySelection,
+  deleteSelection,
+  duplicateSelection,
+  pasteClip,
   recordHistory,
+  selection,
   separateAt,
   undo,
   type PlanModel,
@@ -19,6 +22,8 @@ import {
 import { PlanCanvas, type DimensionEdit } from './PlanCanvas';
 import { OpeningsPanel, ProjectPanel, QuantityPanel, RoomPanel, StairRows, WallPanel } from './panels';
 import { planSvgStandalone } from './render';
+import { wallLength } from './walls';
+import { DistoButton, DistoStatusBar } from './DistoControls';
 import { SlopeCalculator } from './SlopeCalculator';
 import { StairPanel } from './StairPanel';
 import type { Project, Pt } from './types';
@@ -46,6 +51,8 @@ export function PlanEditor({ project }: { project: Project }) {
   const [panel, setPanel] = useState<PanelKey | null>(null);
   const [dim, setDim] = useState<DimensionEdit | null>(null);
   const [joint, setJoint] = useState<Pt | null>(null);
+  const [note, setNote] = useState('');
+  const noteTimer = useRef(0);
 
   /** Re-render and, when no drag is in progress, persist + record undo. */
   const run = (commit = true) => {
@@ -54,6 +61,18 @@ export function PlanEditor({ project }: { project: Project }) {
       saveProject(structuredClone(p));
     }
     bump();
+  };
+
+  const flash = (t: string) => {
+    setNote(t);
+    window.clearTimeout(noteTimer.current);
+    noteTimer.current = window.setTimeout(() => setNote(''), 1800);
+  };
+  const actions = {
+    copy: () => copySelection(m) && (flash('Kopyalandı'), bump()),
+    paste: () => pasteClip(m) && (run(), flash('Yapıştırıldı')),
+    duplicate: () => duplicateSelection(m) && (run(), flash('Çoğaltıldı')),
+    remove: () => canDelete(m) && (deleteSelection(m), run(), flash('Silindi')),
   };
 
   const togglePen = (on = !m.pen) => {
@@ -74,10 +93,19 @@ export function PlanEditor({ project }: { project: Project }) {
           m.penStart = null;
           bump();
         } else if (m.pen) togglePen(false);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && (m.selW || m.selS)) {
-        if (m.selW) deleteFreeWall(m, m.selW);
-        else if (m.selS) deleteStair(m, m.selS);
-        run();
+      } else if (typing || m.pen || document.querySelector('.modal')) {
+        return;
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        actions.remove();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'c' && !window.getSelection()?.toString()) actions.copy();
+        else if (k === 'v') actions.paste();
+        else if (k === 'd') {
+          e.preventDefault();
+          actions.duplicate();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -124,12 +152,10 @@ export function PlanEditor({ project }: { project: Project }) {
               <button className="btn" onClick={() => (addRoom(m), run())}>
                 + Oda
               </button>
-              <button className="btn" disabled={p.R.length < 2} onClick={() => (deleteRoom(m), run())}>
-                Odayı sil
-              </button>
               <button className="btn" aria-pressed={m.pen} onClick={() => togglePen()}>
                 ✎ Kalem
               </button>
+              <DistoButton />
               <button className="btn" disabled={!m.hist.length} onClick={() => (undo(m), run())}>
                 ↶ Geri al
               </button>
@@ -144,6 +170,9 @@ export function PlanEditor({ project }: { project: Project }) {
                 +
               </button>
             </div>
+
+            {!m.pen && <SelectionBar m={m} note={note} actions={actions} />}
+            <DistoStatusBar />
 
             {m.pen && (
               <div className="pen-bar">
@@ -312,6 +341,50 @@ function PlanPrint({ project, q }: { project: Project; q: PlanQuantities }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function SelectionBar({
+  m,
+  note,
+  actions,
+}: {
+  m: PlanModel;
+  note: string;
+  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove', () => unknown>;
+}) {
+  const s = selection(m);
+  const name = !s
+    ? '—'
+    : s.k === 'room'
+      ? s.v.n || 'Oda'
+      : s.k === 'wall'
+        ? `Duvar ${Math.round(wallLength(s.v) * 100)} cm`
+        : `Merdiven ${Math.round(s.v.wd * 100)} × ${Math.round(s.v.rn * 100)} cm`;
+  const clip = m.clip ? (m.clip.k === 'room' ? 'oda' : m.clip.k === 'wall' ? 'duvar' : 'merdiven') : '';
+  return (
+    <div className="sel-bar" role="toolbar" aria-label="Seçili nesne">
+      <span className="sel-name">
+        Seçili: <b>{name}</b>
+      </span>
+      <button className="btn small" disabled={!s} onClick={actions.copy} title="Kopyala (Ctrl+C)">
+        ⧉ Kopyala
+      </button>
+      <button className="btn small" disabled={!clip} onClick={actions.paste} title={clip ? `Yapıştır: ${clip} (Ctrl+V)` : 'Önce bir şey kopyala'}>
+        ⎘ Yapıştır
+      </button>
+      <button className="btn small" disabled={!s} onClick={actions.duplicate} title="Çoğalt (Ctrl+D)">
+        ⊕ Çoğalt
+      </button>
+      <button className="btn small danger" disabled={!canDelete(m)} onClick={actions.remove} title="Sil (Delete)">
+        ✕ Sil
+      </button>
+      {note && (
+        <span className="sel-note" role="status">
+          {note}
+        </span>
+      )}
     </div>
   );
 }
