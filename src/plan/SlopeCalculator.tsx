@@ -10,8 +10,7 @@ export function SlopeCalculator({ waste, plateLength }: { waste: number; plateLe
   const r = computeSlope(v);
   const m2 = (x: number) => fmNum(x) + ' m²';
   return (
-    <section className="card narrow">
-      <h3>Çatı katı hesabı</h3>
+    <div>
       <div className="grid2">
         <label>
           Oda boyu (m)
@@ -63,9 +62,9 @@ export function SlopeCalculator({ waste, plateLength }: { waste: number; plateLe
         </tbody>
       </table>
       <p className="hint">
-        Eğim, odanın boyu yönünde uzanır. Fire ve plaka boyu Metraj sekmesinden alınır. Bu sonuçlar evin malzeme
+        Eğim, odanın boyu yönünde uzanır. Fire ve plaka boyu Metraj panelinden alınır. Bu sonuçlar evin malzeme
         listesine eklenmez.
       </p>
-    </section>
+    </div>
   );
 }

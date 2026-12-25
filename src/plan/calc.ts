@@ -1,5 +1,6 @@
 import { edge, joined, lap, match, places, solid, up, wt } from './geometry';
-import type { PlanSettings, PlateType, Room, Side } from './types';
+import type { FreeWall, PlanSettings, PlateType, Room, Side } from './types';
+import { effectiveLength } from './walls';
 import { SIDES } from './types';
 
 export type MaterialKey =
@@ -46,7 +47,7 @@ export interface PlanQuantities {
   materials: MaterialLine[];
 }
 
-export function computeQuantities(R: Room[], s: PlanSettings): PlanQuantities {
+export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []): PlanQuantities {
   const h = Math.max(0, s.h || 0);
   const sp = s.sp || 0.6;
   const f = 1 + Math.max(0, s.f || 0) / 100;
@@ -140,6 +141,18 @@ export function computeQuantities(R: Room[], s: PlanSettings): PlanQuantities {
       hang += c2 * Math.max(0, up(a / 1.2) - 1);
     }
   });
+
+  for (const w of W) {
+    const L = effectiveLength(R, W, w);
+    if (L <= 0) continue;
+    if (M) {
+      const faces = w.ty === 'dbl' ? 1 : 2;
+      pl.std += L * h * faces;
+      face[w.ty] += L * h * faces;
+    }
+    frame += L;
+    st += up(L / sp) + 1;
+  }
 
   const A = Math.max(0, pl.std + pl.hyd + pl.feu);
   const wall = Math.max(0, A - ceil);

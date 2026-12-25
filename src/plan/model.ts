@@ -1,9 +1,13 @@
 import { edge, lap, match, places } from './geometry';
 import type { ViewBox } from './render';
-import type { Opening, Project, Room, Side, Stroke } from './types';
+import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stroke } from './types';
+import { dist, joinHalf, samePoint, type Snap } from './walls';
+import { uid } from '../lib/format';
 import { SIDES } from './types';
 
 export interface Drag {
+  /** pen press position (screen px) */
+  pen?: [number, number];
   pinch?: number;
   z0?: number;
   mid?: [number, number];
@@ -28,6 +32,14 @@ export interface PlanModel {
   c: number;
   sel: Side | null;
   pen: boolean;
+  /** pen wall thickness (cm) */
+  penTh: number;
+  /** first point of the wall being drawn */
+  penStart: Snap | null;
+  /** snapped pointer position while drawing */
+  penHover: Snap | null;
+  /** selected free wall id */
+  selW: string | null;
   hist: string[];
   last: string;
   z: number;
@@ -40,13 +52,18 @@ export interface PlanModel {
 
 export function createModel(p: Project): PlanModel {
   const copy = structuredClone(p);
+  copy.W = copy.W || [];
   return {
     p: copy,
     c: 0,
     sel: null,
     pen: false,
+    penTh: 7,
+    penStart: null,
+    penHover: null,
+    selW: null,
     hist: [],
-    last: JSON.stringify({ R: copy.R, K: copy.K }),
+    last: snapshot(copy),
     z: 1,
     px: 0,
     py: 0,
@@ -56,10 +73,12 @@ export function createModel(p: Project): PlanModel {
   };
 }
 
+const snapshot = (p: Project) => JSON.stringify({ R: p.R, K: p.K, W: p.W || [] });
+
 /** Records an undo step if the geometry changed. Returns true when something changed. */
 export function recordHistory(m: PlanModel): boolean {
   if (m.drag) return false;
-  const cur = JSON.stringify({ R: m.p.R, K: m.p.K });
+  const cur = snapshot(m.p);
   if (cur === m.last) return false;
   if (m.last) {
     m.hist.push(m.last);
@@ -73,11 +92,14 @@ export function undo(m: PlanModel) {
   const prev = m.hist.pop();
   if (!prev) return;
   m.last = prev;
-  const { R, K } = JSON.parse(prev);
+  const { R, K, W } = JSON.parse(prev);
   m.p.R = R;
   m.p.K = K;
+  m.p.W = W || [];
   m.c = Math.min(m.c, R.length - 1);
   m.sel = null;
+  m.selW = null;
+  m.penStart = null;
   m.drag = null;
 }
 
@@ -93,8 +115,15 @@ export function addRoom(m: PlanModel) {
 export function deleteRoom(m: PlanModel) {
   m.sel = null;
   if (m.p.R.length > 1) {
-    m.p.R.splice(m.c, 1);
+    const gone = m.c;
+    m.p.R.splice(gone, 1);
     m.c = 0;
+    const remap = (ref?: JoinRef): JoinRef | undefined =>
+      !ref || 'w' in ref ? ref : ref.r === gone ? undefined : { r: ref.r > gone ? ref.r - 1 : ref.r, s: ref.s };
+    for (const w of m.p.W || []) {
+      w.ja = remap(w.ja);
+      w.jb = remap(w.jb);
+    }
   }
 }
 
@@ -183,4 +212,56 @@ export function applyDimension(
     const p = edit.end ? L - v - op.w : edit.from + v;
     op.p = Math.max(0, Math.min(p, L - op.w));
   }
+}
+
+/** Adds a pen wall from `a` to `b`. Returns false when it is too short. */
+export function addFreeWall(m: PlanModel, a: Snap, b: Snap): boolean {
+  if (dist(a.p, b.p) < 0.1) return false;
+  const w: FreeWall = { id: uid('w'), a: a.p, b: b.p, th: m.penTh > 0 ? m.penTh : 7, ty: 'clo' };
+  if (a.join) w.ja = a.join;
+  if (b.join) w.jb = b.join;
+  (m.p.W = m.p.W || []).push(w);
+  return true;
+}
+
+export function deleteFreeWall(m: PlanModel, id: string) {
+  const W = (m.p.W = (m.p.W || []).filter((w) => w.id !== id));
+  for (const w of W) {
+    if (w.ja && 'w' in w.ja && w.ja.w === id) delete w.ja;
+    if (w.jb && 'w' in w.jb && w.jb.w === id) delete w.jb;
+  }
+  if (m.selW === id) m.selW = null;
+}
+
+/** Removes every join at point p and pulls the joined wall ends back so the walls stand apart. */
+export function separateAt(m: PlanModel, p: Pt) {
+  const R = m.p.R,
+    W = m.p.W || [];
+  const moves: [FreeWall, 'a' | 'b', number][] = [];
+  for (const w of W)
+    for (const end of ['a', 'b'] as const) {
+      const key = end === 'a' ? 'ja' : 'jb';
+      const ref = w[key];
+      if (ref && samePoint(w[end], p)) {
+        moves.push([w, end, joinHalf(R, W, ref) + 0.02]);
+        delete w[key];
+      }
+    }
+  for (const [w, end, back] of moves) {
+    const from = w[end],
+      to = end === 'a' ? w.b : w.a,
+      L = dist(from, to);
+    if (L <= back + 0.1) continue;
+    const k = back / L;
+    w[end] = [+(from[0] + (to[0] - from[0]) * k).toFixed(3), +(from[1] + (to[1] - from[1]) * k).toFixed(3)];
+  }
+}
+
+/** Sets a pen wall's length (m) by moving its end point b; b loses its join. */
+export function setFreeWallLength(m: PlanModel, id: string, L: number) {
+  const w = (m.p.W || []).find((x) => x.id === id);
+  if (!w || L < 0.1) return;
+  const cur = dist(w.a, w.b) || 1;
+  w.b = [+(w.a[0] + ((w.b[0] - w.a[0]) * L) / cur).toFixed(3), +(w.a[1] + ((w.b[1] - w.a[1]) * L) / cur).toFixed(3)];
+  delete w.jb;
 }

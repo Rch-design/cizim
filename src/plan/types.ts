@@ -33,7 +33,24 @@ export interface Room {
   th?: Partial<Record<Side, number>>;
 }
 
-export type Stroke = [number, number][];
+export type Pt = [number, number];
+export type Stroke = Pt[];
+
+/** What a free wall end is joined to: another free wall, or a room wall. */
+export type JoinRef = { w: string } | { r: number; s: Side };
+
+/** A wall drawn with the pen, from point a to point b (plan metres). */
+export interface FreeWall {
+  id: string;
+  a: Pt;
+  b: Pt;
+  /** thickness (cm) */
+  th: number;
+  /** 'clo' = partition, both faces covered; 'dbl' = lining, one face */
+  ty: 'clo' | 'dbl';
+  ja?: JoinRef;
+  jb?: JoinRef;
+}
 
 export interface PlanSettings {
   /** ceiling height (m) */
@@ -56,6 +73,8 @@ export interface Project extends PlanSettings {
   address?: string;
   R: Room[];
   K: Stroke[];
+  /** walls drawn with the pen */
+  W?: FreeWall[];
   createdAt: number;
   updatedAt: number;
 }

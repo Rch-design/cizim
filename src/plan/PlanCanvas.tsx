@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
-import type { PlanModel } from './model';
+import { addFreeWall, type PlanModel } from './model';
+import { dist, joints, snapPoint } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
-import type { Opening, Room, Side } from './types';
+import type { Opening, Pt, Room, Side } from './types';
 import { SIDES } from './types';
 
 export interface DimensionEdit {
@@ -22,20 +23,40 @@ interface Props {
   /** called after a model mutation; commit=true when an interaction ended */
   onChange: (commit: boolean) => void;
   onDimension: (e: DimensionEdit) => void;
+  /** a joint between two walls was clicked in selection mode */
+  onJoint: (p: Pt) => void;
 }
 
-export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
+export function PlanCanvas({ m, version, onChange, onDimension, onJoint }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const draw = () => {
     const svg = svgRef.current;
     if (!svg) return;
     const R = m.p.R;
-    if (!m.drag || !m.base) m.base = fitBase(R);
+    const W = m.p.W || [];
+    if ((!m.drag && !m.penStart) || !m.base) m.base = fitBase(R, W, m.pen ? 0.75 : 0.32);
     const vb = viewBox(m.base, m.z, m.px, m.py);
     svg.setAttribute('viewBox', vb.join(' '));
     const u = Math.max(vb[2] / (svg.clientWidth || 340), vb[3] / (svg.clientHeight || 400));
-    svg.innerHTML = buildPlanSvg({ R, K: m.p.K, c: m.c, sel: m.sel, vb, u, title: m.p.name });
+    const preview = m.pen && m.penStart
+      ? { a: m.penStart.p, b: m.penHover?.p, th: m.penTh, snapped: !!m.penHover?.join }
+      : m.pen && m.penHover
+        ? { a: m.penHover.p, th: m.penTh, snapped: !!m.penHover.join }
+        : null;
+    svg.innerHTML = buildPlanSvg({
+      R,
+      K: m.p.K,
+      W,
+      c: m.c,
+      sel: m.sel,
+      selW: m.selW,
+      preview,
+      showJoints: !m.pen,
+      vb,
+      u,
+      title: m.p.name,
+    });
   };
 
   useLayoutEffect(draw);
@@ -85,7 +106,8 @@ export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
     }
     if (m.fingers.size > 1) {
       const [a, b] = [...m.fingers.values()];
-      if (m.drag && m.drag.ink) m.p.K.pop();
+      m.penStart = null;
+      m.penHover = null;
       m.drag = {
         pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1,
         z0: m.z,
@@ -100,14 +122,48 @@ export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
     const [x, y] = pt(e),
       u = 1 / svgRef.current!.getScreenCTM()!.a,
       tol = 18 * u;
-    m.sel = null;
+    const W = m.p.W || [];
     if (m.pen) {
-      const k: [number, number][] = [[x, y]];
-      m.p.K.push(k);
-      m.drag = { ink: k };
-      capture(e);
+      const snapTol = 12 * u;
+      const sp = snapPoint(R, W, [x, y], snapTol, m.penStart?.p);
+      m.sel = null;
+      m.selW = null;
+      if (!m.penStart) {
+        m.penStart = sp;
+        m.penHover = null;
+        m.drag = { pen: [e.clientX, e.clientY] };
+        capture(e);
+        onChange(false);
+      } else {
+        const done = addFreeWall(m, m.penStart, sp);
+        if (done) m.penStart = null;
+        m.penHover = null;
+        onChange(done);
+      }
       return;
     }
+    for (const j of joints(W))
+      if (dist(j.p, [x, y]) < 10 * u) {
+        m.sel = null;
+        m.selW = null;
+        onJoint(j.p);
+        onChange(false);
+        return;
+      }
+    for (const w of [...W].reverse()) {
+      const dx = w.b[0] - w.a[0],
+        dy = w.b[1] - w.a[1],
+        l2 = dx * dx + dy * dy || 1,
+        t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / l2));
+      if (Math.hypot(x - (w.a[0] + t * dx), y - (w.a[1] + t * dy)) < w.th / 200 + 8 * u) {
+        m.sel = null;
+        m.selW = w.id;
+        onChange(false);
+        return;
+      }
+    }
+    m.sel = null;
+    m.selW = null;
     const order = [m.c, ...R.keys()];
     for (const i of order)
       for (const h of places(R[i])) {
@@ -157,6 +213,13 @@ export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
     const R = m.p.R;
     if (m.fingers.has(e.pointerId)) m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const drag = m.drag;
+    if (m.pen && !(drag && drag.pinch)) {
+      const [x, y] = pt(e),
+        u = 1 / svgRef.current!.getScreenCTM()!.a;
+      m.penHover = snapPoint(m.p.R, m.p.W || [], [x, y], 12 * u, m.penStart?.p);
+      draw();
+      return;
+    }
     if (!drag) return;
     if (drag.pinch || drag.pan) {
       const u = 1 / svgRef.current!.getScreenCTM()!.a;
@@ -226,8 +289,26 @@ export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
 
   const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     m.fingers.delete(e.pointerId);
+    const drag = m.drag;
     m.drag = null;
+    if (drag?.pen) {
+      // press-drag-release draws the wall in one gesture (touch screens have no hover)
+      const moved = Math.hypot(e.clientX - drag.pen[0], e.clientY - drag.pen[1]) > 14;
+      if (moved && m.penStart && m.penHover && addFreeWall(m, m.penStart, m.penHover)) {
+        m.penStart = null;
+        m.penHover = null;
+        onChange(true);
+      } else draw();
+      return;
+    }
     onChange(true);
+  };
+
+  const onPointerLeave = () => {
+    if (m.pen && !m.penStart && m.penHover) {
+      m.penHover = null;
+      draw();
+    }
   };
 
   return (
@@ -241,6 +322,7 @@ export function PlanCanvas({ m, version, onChange, onDimension }: Props) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onPointerLeave={onPointerLeave}
     />
   );
 }

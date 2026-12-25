@@ -1,17 +1,21 @@
 import { cm, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
-import type { Room, Side, Stroke } from './types';
+import type { FreeWall, Pt, Room, Side, Stroke } from './types';
+import { endsMeet, joints, wallLength } from './walls';
 import { SIDES } from './types';
 import { esc, fmNum } from '../lib/format';
 
 export type ViewBox = [number, number, number, number];
 
 /** Bounding box of all rooms with a margin, used as the "fit" view. */
-export function fitBase(R: Room[]): ViewBox {
-  const a = Math.min(...R.map((r) => r.x)),
-    b = Math.min(...R.map((r) => r.y)),
-    W = Math.max(...R.map((r) => r.x + r.w)) - a,
-    L = Math.max(...R.map((r) => r.y + r.l)) - b,
-    m = Math.max(W, L, 4) * 0.32;
+/** `pad` is the empty border around the drawing, as a share of its largest side. */
+export function fitBase(R: Room[], FW: FreeWall[] = [], pad = 0.32): ViewBox {
+  const xs = [...R.flatMap((r) => [r.x, r.x + r.w]), ...FW.flatMap((w) => [w.a[0], w.b[0]])],
+    ys = [...R.flatMap((r) => [r.y, r.y + r.l]), ...FW.flatMap((w) => [w.a[1], w.b[1]])];
+  const a = Math.min(...xs),
+    b = Math.min(...ys),
+    W = Math.max(...xs) - a,
+    L = Math.max(...ys) - b,
+    m = Math.max(W, L, 4) * pad;
   return [a - m, b - m, W + 2 * m, L + 2 * m];
 }
 
@@ -34,12 +38,20 @@ interface RenderOpts {
   /** plan units per screen pixel */
   u: number;
   title: string;
+  /** walls drawn with the pen */
+  W?: FreeWall[];
+  /** selected pen wall */
+  selW?: string | null;
+  /** wall being drawn: start point, current pointer point and thickness (cm) */
+  preview?: { a: Pt; b?: Pt; th: number; snapped: boolean } | null;
+  /** show clickable joint markers */
+  showJoints?: boolean;
   /** prefix for pattern ids, so several plans can live in one document */
   idPrefix?: string;
 }
 
 /** Builds the inner markup of the plan SVG. */
-export function buildPlanSvg({ R, K, c, sel, vb, u, title, idPrefix = '' }: RenderOpts): string {
+export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, preview, showJoints, idPrefix = '' }: RenderOpts): string {
   const gr = idPrefix + 'gr',
     hx = idPrefix + 'hx';
   const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
@@ -65,9 +77,34 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, idPrefix = '' }: Rend
       })
       .join('');
   };
+  // pen walls: ends meeting another pen wall are extended by half the thickness to square the corner
+  const fw = (w: FreeWall, extra: number, col: string) => {
+    const L = wallLength(w) || 1,
+      ux = (w.b[0] - w.a[0]) / L,
+      uy = (w.b[1] - w.a[1]) / L,
+      h = Math.max(w.th / 100, 3 * u) / 2,
+      ea = endsMeet(W, w, w.a) ? h : 0,
+      eb = endsMeet(W, w, w.b) ? h : 0;
+    return `<line x1="${w.a[0] - ux * ea}" y1="${w.a[1] - uy * ea}" x2="${w.b[0] + ux * eb}" y2="${w.b[1] + uy * eb}" stroke="${col}" stroke-width="${Math.max(w.th / 100, 3 * u) + extra}"/>`;
+  };
   for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d) + 2 * u, 'currentColor');
+  for (const w of W) g += fw(w, 2 * u, 'currentColor');
   for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d), wt(R, r, d) === 'none' ? '#c4c9cc' : `url(#${hx})`);
+  for (const w of W) g += fw(w, 0, w.ty === 'dbl' ? '#dfe6ea' : `url(#${hx})`);
   if (sel && R[c]) g += wl(R[c], sel, 3 * u, '#e8710a');
+  for (const w of W) {
+    if (w.id === selW) g += fw(w, 0, 'rgba(232,113,10,.55)');
+    const L = wallLength(w);
+    if (L < 0.05) continue;
+    let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;
+    if (ang > 90) ang -= 180;
+    if (ang <= -90) ang += 180;
+    const rad = (ang * Math.PI) / 180,
+      off = w.th / 200 + 7 * u,
+      X = (w.a[0] + w.b[0]) / 2 + Math.sin(rad) * off,
+      Y = (w.a[1] + w.b[1]) / 2 - Math.cos(rad) * off;
+    g += `<text x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="${w.id === selW ? '#e8710a' : '#1f5f9a'}" transform="rotate(${ang} ${X} ${Y})">${Math.round(L * 100)}</text>`;
+  }
 
   for (const r of R) {
     const ri = R.indexOf(r);
@@ -226,6 +263,19 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, idPrefix = '' }: Rend
     }
   }
 
+  if (showJoints)
+    for (const j of joints(W))
+      g += `<circle cx="${j.p[0]}" cy="${j.p[1]}" r="${5 * u}" fill="#fff" stroke="#1f6f8b" stroke-width="${2 * u}"/>`;
+  if (preview) {
+    const { a, b, th, snapped } = preview;
+    g += `<circle cx="${a[0]}" cy="${a[1]}" r="${5 * u}" fill="#e8710a"/>`;
+    if (b) {
+      g += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#e8710a" stroke-opacity=".45" stroke-width="${Math.max(th / 100, 3 * u)}"/>`;
+      g += `<circle cx="${b[0]}" cy="${b[1]}" r="${(snapped ? 7 : 4) * u}" fill="${snapped ? 'none' : '#e8710a'}" stroke="#e8710a" stroke-width="${2 * u}"/>`;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      g += `<text x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2 - 10 * u}" text-anchor="middle" font-size="${10 * u}" font-weight="700" fill="#e8710a">${Math.round(L * 100)} cm</text>`;
+    }
+  }
   for (const k of K)
     g += `<polyline points="${k.join(' ')}" fill="none" stroke="currentColor" stroke-width="${2 * u}" stroke-linecap="round" stroke-linejoin="round"/>`;
   g += `<text x="${vb[0] + vb[2] / 2}" y="${vb[1] + 16 * u}" text-anchor="middle" font-size="${13 * u}" fill="currentColor">${esc(title)}</text>`;
@@ -233,9 +283,9 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, idPrefix = '' }: Rend
 }
 
 /** Standalone SVG string (for print), fitted to the plan. */
-export function planSvgStandalone(R: Room[], K: Stroke[], title: string, width = 720, height = 620): string {
-  const vb = fitBase(R);
+export function planSvgStandalone(R: Room[], K: Stroke[], W: FreeWall[], title: string, width = 720, height = 620): string {
+  const vb = fitBase(R, W);
   const u = Math.max(vb[2] / width, vb[3] / height);
-  const inner = buildPlanSvg({ R, K, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
+  const inner = buildPlanSvg({ R, K, W, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" color="#222" font-family="system-ui,sans-serif" style="width:100%;height:auto;background:#fff">${inner}</svg>`;
 }
