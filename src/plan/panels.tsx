@@ -329,6 +329,12 @@ export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; 
             <td>Zemin alanı</td>
             <td>{fmNum(q.floor)} m²</td>
           </tr>
+          {q.areas.map((a, i) => (
+            <tr key={i}>
+              <td>Kapalı alan {i + 1} (kalem duvarlarıyla)</td>
+              <td>{fmNum(a)} m²</td>
+            </tr>
+          ))}
           <tr>
             <td>Kaplanacak duvar (net, tüm yüzler)</td>
             <td>{fmNum(q.wallNet)} m²</td>

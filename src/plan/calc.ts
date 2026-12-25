@@ -2,6 +2,7 @@ import { edge, joined, lap, match, places, solid, up, wt } from './geometry';
 import { stairCalc, type StairQuantities } from './stairs';
 import type { FreeWall, PlanSettings, PlateType, Room, Side, Stair } from './types';
 import { effectiveLength } from './walls';
+import { enclosedRegions } from './regions';
 import { SIDES } from './types';
 
 export type MaterialKey =
@@ -43,6 +44,8 @@ export interface PlanQuantities {
   plates: Record<PlateType, number>;
   /** gross floor area (m²) */
   floor: number;
+  /** areas closed off by pen walls outside the rooms (m² each) */
+  areas: number[];
   openings: number;
   overlap: boolean;
   stairs: StairQuantities;
@@ -144,6 +147,19 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
     }
   });
 
+  // areas closed off by pen walls count like rooms for the floor and the ceiling
+  const areas = enclosedRegions(R, W);
+  for (const a of areas) {
+    floor += a.area;
+    if (P) {
+      ceil += a.area;
+      pl.std += a.area;
+      four += a.area / sp;
+      corn += a.perim;
+      hang += a.area / (sp * 1.2);
+    }
+  }
+
   for (const w of W) {
     const L = effectiveLength(R, W, w);
     if (L <= 0) continue;
@@ -224,6 +240,7 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
     isolation: s.iso ? isolationNet : 0,
     plates: { std: Math.max(0, pl.std), hyd: Math.max(0, pl.hyd), feu: Math.max(0, pl.feu) },
     floor,
+    areas: areas.map((a) => a.area),
     openings,
     overlap: over,
     stairs,

@@ -4,6 +4,7 @@ import { addFreeWall, type Drag, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
 import { dist, endsAt, followEnd, joints, samePoint, snapPoint, wallLength } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
+import { enclosedRegions, type Region } from './regions';
 import type { FreeWall, Opening, Pt, Room, Side } from './types';
 import { SIDES } from './types';
 
@@ -39,6 +40,7 @@ interface Props {
 export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength, onLock, onGrab }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const hold = useRef(0);
+  const areas = useRef<Region[]>([]);
 
   const draw = () => {
     const svg = svgRef.current;
@@ -66,6 +68,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       preview,
       showJoints: !m.pen,
       locks: !m.pen,
+      // recomputed between gestures only; a drag keeps showing the last areas
+      areas: m.drag ? areas.current : (areas.current = enclosedRegions(R, W)),
       vb,
       u,
       title: m.p.name,

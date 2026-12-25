@@ -62,6 +62,17 @@ export const cm = (R: Room[], r: Room, sd: Side) =>
 export const out = (R: Room[], r: Room, d: Side) =>
   match(R, r, d).length ? 0 : ((d === 'A' || d === 'D' ? -1 : 1) * cm(R, r, d)) / 200;
 
+/**
+ * How far room wall `d` runs past the room corner at its start and at its end: through the full thickness of
+ * a neighbouring wall drawn outside the room, or half of one centred on the edge, so corners close even when
+ * the two walls differ in thickness.
+ */
+export const cornerExt = (R: Room[], r: Room, d: Side): [number, number] => {
+  const [s0, s1]: Side[] = d === 'A' || d === 'C' ? ['D', 'B'] : ['A', 'C'];
+  const ext = (q: Side) => cm(R, r, q) / (out(R, r, q) ? 100 : 200);
+  return [ext(s0), ext(s1)];
+};
+
 export const joined = (r: Room, q: Room) => !!r.g && r.g === q.g;
 
 /** Solid wall segments (removing parts shared with merged rooms). */

@@ -1,4 +1,4 @@
-import { cm, edge, out } from './geometry';
+import { cm, cornerExt, edge, out } from './geometry';
 import type { FreeWall, JoinRef, Pt, Room } from './types';
 import { SIDES } from './types';
 
@@ -22,10 +22,11 @@ function projectOnSegment(p: Pt, a: Pt, b: Pt): { q: Pt; d: number } {
 function roomWallAxis(R: Room[], r: Room, s: (typeof SIDES)[number]): { a: Pt; b: Pt; half: number } {
   const E = edge(r, s),
     at = E[1] + out(R, r, s),
-    half = cm(R, r, s) / 200;
+    half = cm(R, r, s) / 200,
+    [e0, e1] = cornerExt(R, r, s);
   return E[0]
-    ? { a: [E[2] - half, at], b: [E[3] + half, at], half }
-    : { a: [at, E[2] - half], b: [at, E[3] + half], half };
+    ? { a: [E[2] - e0, at], b: [E[3] + e1, at], half }
+    : { a: [at, E[2] - e0], b: [at, E[3] + e1], half };
 }
 
 const lineDist = (p: Pt, a: Pt, b: Pt) => {
@@ -41,7 +42,8 @@ export function joinHalf(R: Room[], W: FreeWall[], ref?: JoinRef, p?: Pt): numbe
   if (!ref) return 0;
   let half = 0,
     a: Pt | null = null,
-    b: Pt | null = null;
+    b: Pt | null = null,
+    room = false;
   if ('w' in ref) {
     const w = W.find((x) => x.id === ref.w);
     if (w) [half, a, b] = [w.th / 200, w.a, w.b];
@@ -49,10 +51,16 @@ export function joinHalf(R: Room[], W: FreeWall[], ref?: JoinRef, p?: Pt): numbe
     const r = R[ref.r];
     if (r) {
       const ax = roomWallAxis(R, r, ref.s);
-      [half, a, b] = [ax.half, ax.a, ax.b];
+      [half, a, b, room] = [ax.half, ax.a, ax.b, true];
     }
   }
   if (!p || !a || !b) return half;
+  if (room) {
+    // a wall carrying a room wall straight on starts at its end, not inside it
+    const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1,
+      t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l2;
+    if (t < 1e-3 || t > 1 - 1e-3) return 0;
+  }
   return Math.max(0, half - lineDist(p, a, b));
 }
 
@@ -107,6 +115,16 @@ export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?
         off = lineDist(start || raw, w.a, w.b);
       if (onAxis(e) && dist(p, e) <= tol * 1.3 && (t < 0 || t > 1) && off < (start ? 0.01 : 0.02))
         return { p: [e[0], e[1]], join: { w: w.id } };
+    }
+  // the same for a room wall: a wall drawn on from its end lines up with both of its faces
+  for (const [i, r] of R.entries())
+    for (const s of SIDES) {
+      const ax = roomWallAxis(R, r, s),
+        t = along(ax.a, ax.b),
+        off = lineDist(start || raw, ax.a, ax.b);
+      for (const e of [ax.a, ax.b])
+        if (onAxis(e) && dist(p, e) <= tol * 1.3 + ax.half && (t < 0 || t > 1) && off < (start ? 0.01 : ax.half))
+          return { p: [round(e[0]), round(e[1])], join: { r: i, s } };
     }
   // otherwise the point lands on the face of the wall on the side being drawn from, not on its axis
   const faceHit = (a: Pt, b: Pt, half: number) => {

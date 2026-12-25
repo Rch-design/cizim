@@ -1,7 +1,8 @@
-import { cm, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
+import { cm, cornerExt, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
 import { stairCalc, stairPoint, stairRect, tremieRect } from './stairs';
 import type { FreeWall, Pt, Room, Side, Stair, Stroke } from './types';
 import { endsMeet, joints, wallLength } from './walls';
+import { enclosedRegions, type Region } from './regions';
 import { SIDES } from './types';
 import { esc, fmNum } from '../lib/format';
 
@@ -53,12 +54,14 @@ interface RenderOpts {
   showJoints?: boolean;
   /** show lock badges (locked objects, and the open lock of the selection) */
   locks?: boolean;
+  /** areas closed off by pen walls, labelled like rooms */
+  areas?: Region[];
   /** prefix for pattern ids, so several plans can live in one document */
   idPrefix?: string;
 }
 
 /** Builds the inner markup of the plan SVG. */
-export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, locks, idPrefix = '' }: RenderOpts): string {
+export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, locks, areas = [], idPrefix = '' }: RenderOpts): string {
   const gr = idPrefix + 'gr',
     hx = idPrefix + 'hx';
   const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
@@ -75,11 +78,12 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
   const wl = (r: Room, sd: Side, sw: number, col: string) => {
     const E = edge(r, sd),
       h = tk(r, sd) / 2,
+      [e0, e1] = cornerExt(R, r, sd),
       at = E[1] + out(R, r, sd);
     return segs(R, r, sd)
       .map(([x, y]) => {
-        const a = x - h,
-          b = y + h;
+        const a = x - (Math.abs(x - E[2]) < 1e-6 ? Math.max(e0, 3 * u) : h),
+          b = y + (Math.abs(y - E[3]) < 1e-6 ? Math.max(e1, 3 * u) : h);
         return `<line x1="${E[0] ? a : at}" y1="${E[0] ? at : a}" x2="${E[0] ? b : at}" y2="${E[0] ? at : b}" stroke="${col}" stroke-width="${sw}"/>`;
       })
       .join('');
@@ -196,6 +200,11 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
     const t = (y: number, v: string) =>
       `<text x="${r.x + r.w / 2}" y="${r.y + r.l / 2 + y * u}" text-anchor="middle" font-size="${8 * u}" fill="currentColor">${v}</text>`;
     g += t(-3, esc(r.n)) + t(12, fmNum(area) + ' m²') + (r.pl && r.pl !== 'std' ? t(24, r.pl === 'hyd' ? 'hydro' : 'yangın') : '');
+  });
+  areas.forEach((a, i) => {
+    const t = (y: number, v: string, fill: string) =>
+      `<text x="${a.x}" y="${a.y + y * u}" text-anchor="middle" font-size="${8 * u}" fill="${fill}">${v}</text>`;
+    g += t(-3, `Alan ${i + 1}`, '#1f5f9a') + t(12, fmNum(a.area) + ' m²', 'currentColor');
   });
   if (sel && R[c]) {
     const r = R[c];
@@ -329,7 +338,7 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
 export function planSvgStandalone(R: Room[], K: Stroke[], W: FreeWall[], S: Stair[], title: string, width = 720, height = 620): string {
   const vb = fitBase(R, W, 0.32, S);
   const u = Math.max(vb[2] / width, vb[3] / height);
-  const inner = buildPlanSvg({ R, K, W, S, c: -1, sel: null, vb, u, title, idPrefix: 'print-' });
+  const inner = buildPlanSvg({ R, K, W, S, c: -1, sel: null, vb, u, title, areas: enclosedRegions(R, W), idPrefix: 'print-' });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" color="#222" font-family="system-ui,sans-serif" style="width:100%;height:auto;background:#fff">${inner}</svg>`;
 }
 
