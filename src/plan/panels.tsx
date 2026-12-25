@@ -5,6 +5,7 @@ import type { PlanQuantities } from './calc';
 import { cm, len, match, wt } from './geometry';
 import { deleteFreeWall, setFreeWallLength, setThickness, setWallType, toggleMerge, type PlanModel } from './model';
 import type { OpeningKind, PlateType, Project, Side, WallType } from './types';
+import { NumInput } from '../ui/NumInput';
 import { wallLength } from './walls';
 
 type Run = (commit?: boolean) => void;
@@ -34,7 +35,7 @@ export function ProjectPanel({ m, run, clients }: { m: PlanModel; run: Run; clie
       </label>
       <label>
         Tavan yüksekliği (m)
-        <input type="number" step="0.01" value={p.h} onChange={(e) => set('h', Math.max(0, num(e.target.value)))} />
+        <NumInput step="0.01" value={p.h} onValue={(v) => set('h', Math.max(0, v))} />
       </label>
     </div>
   );
@@ -238,11 +239,11 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
         </label>
         <label>
           Genişlik (m)
-          <input type="number" step="0.01" value={w} onChange={(e) => setW(num(e.target.value))} />
+          <NumInput step="0.01" value={w} onValue={setW} />
         </label>
         <label>
           Yükseklik (m)
-          <input type="number" step="0.01" value={h} onChange={(e) => setH(num(e.target.value))} />
+          <NumInput step="0.01" value={h} onValue={setH} />
         </label>
         <label>
           Kapı yönü
@@ -283,8 +284,8 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
 
 export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; run: Run }) {
   const p = m.p;
-  const setN = (k: 'pb' | 'sp' | 'f') => (e: React.ChangeEvent<HTMLInputElement>) => {
-    p[k] = Math.max(0, num(e.target.value));
+  const setN = (k: 'pb' | 'sp' | 'f') => (v: number) => {
+    p[k] = Math.max(0, v);
     run();
   };
   const setB = (k: 'mur' | 'pla' | 'iso') => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -355,15 +356,15 @@ export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; 
       <div className="grid3">
         <label>
           Plaka boyu (m)
-          <input type="number" step="0.1" value={p.pb} onChange={setN('pb')} />
+          <NumInput step="0.1" value={p.pb} onValue={setN('pb')} />
         </label>
         <label>
           Profil aralığı (m)
-          <input type="number" step="0.05" value={p.sp} onChange={setN('sp')} />
+          <NumInput step="0.05" value={p.sp} onValue={setN('sp')} />
         </label>
         <label>
           Fire (%)
-          <input type="number" value={p.f} onChange={setN('f')} />
+          <NumInput value={p.f} onValue={setN('f')} />
         </label>
       </div>
       <table className="kv">

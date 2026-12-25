@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { fmNum, num } from '../lib/format';
 import { computeSlope } from './calc';
+import { NumInput } from '../ui/NumInput';
 
 /** Attic room (çatı katı) surface calculator, independent from the house plan. */
 export function SlopeCalculator({ waste, plateLength }: { waste: number; plateLength: number }) {
   const [v, setV] = useState({ L: 4, W: 3.5, a: 1, b: 2.5, p: 1.8, k: 1 });
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setV({ ...v, [k]: num(e.target.value) });
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLSelectElement>) => setV({ ...v, [k]: num(e.target.value) });
+  const setN = (k: keyof typeof v) => (x: number) => setV({ ...v, [k]: x });
   const r = computeSlope(v);
   const m2 = (x: number) => fmNum(x) + ' m²';
   return (
@@ -14,23 +15,23 @@ export function SlopeCalculator({ waste, plateLength }: { waste: number; plateLe
       <div className="grid2">
         <label>
           Oda boyu (m)
-          <input type="number" step="0.01" value={v.L} onChange={set('L')} />
+          <NumInput step="0.01" value={v.L} onValue={setN('L')} />
         </label>
         <label>
           Oda eni (m)
-          <input type="number" step="0.01" value={v.W} onChange={set('W')} />
+          <NumInput step="0.01" value={v.W} onValue={setN('W')} />
         </label>
         <label>
           Alçak duvar (m)
-          <input type="number" step="0.01" value={v.a} onChange={set('a')} />
+          <NumInput step="0.01" value={v.a} onValue={setN('a')} />
         </label>
         <label>
           Düz tavan yüksekliği (m)
-          <input type="number" step="0.01" value={v.b} onChange={set('b')} />
+          <NumInput step="0.01" value={v.b} onValue={setN('b')} />
         </label>
         <label>
           Eğimin yatay mesafesi (m)
-          <input type="number" step="0.01" value={v.p} onChange={set('p')} />
+          <NumInput step="0.01" value={v.p} onValue={setN('p')} />
         </label>
         <label>
           Eğim

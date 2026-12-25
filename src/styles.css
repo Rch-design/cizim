@@ -879,3 +879,195 @@ label.check input {
   padding-left: 20px;
   line-height: 1.6;
 }
+
+/* ---------- editor fits one screen: only the side panel scrolls ---------- */
+.app.is-editor {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app.is-editor .bottomnav {
+  display: none;
+}
+.app.is-editor .content {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.is-editor .plan-page,
+.is-editor .plan-page > .no-print {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.is-editor .page-head {
+  margin-bottom: 8px;
+}
+.is-editor .title-input {
+  font-size: 1.05rem;
+  min-height: 34px;
+  padding: 4px 8px;
+}
+.is-editor .btn {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 0.88rem;
+}
+.is-editor .btn.small {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 0.82rem;
+}
+.is-editor .toolbar,
+.is-editor .sel-bar,
+.is-editor .pen-bar,
+.is-editor .disto-bar {
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.is-editor .sel-bar {
+  padding: 4px 8px;
+}
+.is-editor .pen-bar {
+  padding: 6px 10px;
+}
+.is-editor .pen-bar input {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+.is-editor .plan-shell {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+.is-editor .plan-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.is-editor .plan-svg {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.is-editor .plan-main .warn {
+  margin: 4px 0 0;
+  flex-shrink: 0;
+}
+.is-editor .side-panel {
+  position: static;
+  max-height: none;
+  min-height: 0;
+  overflow: auto;
+}
+.is-editor .side-rail {
+  position: static;
+  align-self: start;
+  max-height: 100%;
+  overflow: auto;
+}
+.is-editor .side-rail button {
+  padding: 6px 2px;
+}
+
+@media (max-width: 860px) {
+  .app.is-editor .topbar {
+    display: none;
+  }
+  .app.is-editor .content {
+    padding: 8px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  .is-editor .page-head {
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .is-editor .page-head .btn {
+    padding: 4px 8px;
+  }
+  .is-editor .toolbar,
+  .is-editor .sel-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .is-editor .toolbar .btn,
+  .is-editor .sel-bar .btn {
+    flex-shrink: 0;
+  }
+  .is-editor .sel-name {
+    flex-shrink: 0;
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .is-editor .pen-bar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .is-editor .pen-bar label {
+    width: 96px;
+    flex-shrink: 0;
+    font-size: 0.72rem;
+  }
+  .is-editor .pen-help {
+    min-width: 0;
+    font-size: 0.75rem;
+    padding: 0;
+  }
+  .is-editor .plan-shell,
+  .is-editor .plan-shell.has-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .is-editor .plan-main {
+    flex: 1;
+  }
+  .is-editor .side-rail {
+    order: 2;
+    flex-shrink: 0;
+    align-self: stretch;
+    padding: 4px;
+  }
+  .is-editor .side-rail button {
+    flex: 1 0 58px;
+    font-size: 0.64rem;
+    padding: 4px 2px;
+  }
+  .is-editor .side-rail .ico {
+    font-size: 1rem;
+  }
+  /* panel opens as a sheet over the drawing, above the tab row */
+  .is-editor .side-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 64px;
+    max-height: 58%;
+    z-index: 15;
+    box-shadow: 0 -8px 30px rgba(20, 40, 50, 0.18);
+  }
+}
+
+@media print {
+  .app.is-editor,
+  .is-editor .plan-page {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+}

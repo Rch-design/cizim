@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useApp } from '../data/store';
 import { saveProject } from '../data/entities';
 import { navigate } from '../lib/router';
-import { fmNum, num } from '../lib/format';
+import { fmNum } from '../lib/format';
 import { computeQuantities, type PlanQuantities } from './calc';
 import {
   addRoom,
@@ -27,6 +27,7 @@ import { DistoButton, DistoStatusBar } from './DistoControls';
 import { SlopeCalculator } from './SlopeCalculator';
 import { StairPanel } from './StairPanel';
 import type { Project, Pt } from './types';
+import { NumInput } from '../ui/NumInput';
 import { Modal } from '../ui/Modal';
 
 type PanelKey = 'project' | 'qty' | 'room' | 'wall' | 'openings' | 'stair' | 'slope';
@@ -178,13 +179,12 @@ export function PlanEditor({ project }: { project: Project }) {
               <div className="pen-bar">
                 <label>
                   Duvar kalınlığı (cm)
-                  <input
-                    type="number"
+                  <NumInput
                     step="0.5"
                     min="1"
                     value={m.penTh}
-                    onChange={(e) => {
-                      m.penTh = Math.max(0, num(e.target.value));
+                    onValue={(v) => {
+                      m.penTh = Math.max(0, v);
                       bump();
                     }}
                   />
@@ -253,13 +253,11 @@ export function PlanEditor({ project }: { project: Project }) {
           >
             <label>
               Ölçü (cm)
-              <input
+              <NumInput
                 autoFocus
-                type="number"
-                inputMode="numeric"
                 value={dim.value}
                 onFocus={(e) => e.target.select()}
-                onChange={(e) => setDim({ ...dim, value: num(e.target.value) })}
+                onValue={(v) => setDim({ ...dim, value: v })}
               />
             </label>
             <div className="row-end">

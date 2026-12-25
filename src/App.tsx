@@ -43,7 +43,7 @@ export function App() {
   }
 
   return (
-    <div className="app">
+    <div className={'app' + (section === 'plans' && id ? ' is-editor' : '')}>
       <header className="topbar no-print">
         <a className="brand" href="#/plans">
           <span className="logo">P</span>
