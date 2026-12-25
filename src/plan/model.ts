@@ -270,7 +270,7 @@ export function separateAt(m: PlanModel, p: Pt) {
       const key = end === 'a' ? 'ja' : 'jb';
       const ref = w[key];
       if (ref && samePoint(w[end], p)) {
-        moves.push([w, end, joinHalf(R, W, ref) + 0.02]);
+        moves.push([w, end, joinHalf(R, W, ref, w[end]) + 0.02]);
         delete w[key];
       }
     }

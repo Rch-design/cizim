@@ -28,15 +28,32 @@ function roomWallAxis(R: Room[], r: Room, s: (typeof SIDES)[number]): { a: Pt; b
     : { a: [at, E[2] - half], b: [at, E[3] + half], half };
 }
 
-/** Half thickness (m) of whatever a join points to. */
-export function joinHalf(R: Room[], W: FreeWall[], ref?: JoinRef): number {
+const lineDist = (p: Pt, a: Pt, b: Pt) => {
+  const L = dist(a, b);
+  return L ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / L : dist(p, a);
+};
+
+/**
+ * How far (m) a wall end at `p` reaches inside whatever its join points to: half its thickness for an
+ * end on the axis, nothing for an end on its face. Without `p` the end is taken to be on the axis.
+ */
+export function joinHalf(R: Room[], W: FreeWall[], ref?: JoinRef, p?: Pt): number {
   if (!ref) return 0;
+  let half = 0,
+    a: Pt | null = null,
+    b: Pt | null = null;
   if ('w' in ref) {
     const w = W.find((x) => x.id === ref.w);
-    return w ? w.th / 200 : 0;
+    if (w) [half, a, b] = [w.th / 200, w.a, w.b];
+  } else {
+    const r = R[ref.r];
+    if (r) {
+      const ax = roomWallAxis(R, r, ref.s);
+      [half, a, b] = [ax.half, ax.a, ax.b];
+    }
   }
-  const r = R[ref.r];
-  return r ? cm(R, r, ref.s) / 200 : 0;
+  if (!p || !a || !b) return half;
+  return Math.max(0, half - lineDist(p, a, b));
 }
 
 export interface Snap {
@@ -78,19 +95,46 @@ export function snapPoint(R: Room[], W: FreeWall[], raw: Pt, tol: number, start?
     return { q, d: dist(p, q) };
   };
   const hit = (a: Pt, b: Pt) => (locked ? cross(a, b) : projectOnSegment(p, a, b));
+  // how far along a-b the pointer lies (0 = a, 1 = b); outside 0..1 it is past an end
+  const along = (a: Pt, b: Pt) => {
+    const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+    return ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l2;
+  };
+  // carrying a wall straight on from its end keeps the end point itself, so the corner closes
   for (const w of W)
-    for (const e of [w.a, w.b])
-      if (onAxis(e) && dist(p, e) <= tol * 1.3) return { p: [e[0], e[1]], join: { w: w.id } };
+    for (const e of [w.a, w.b]) {
+      const t = along(w.a, w.b),
+        off = lineDist(start || raw, w.a, w.b);
+      if (onAxis(e) && dist(p, e) <= tol * 1.3 && (t < 0 || t > 1) && off < (start ? 0.01 : 0.02))
+        return { p: [e[0], e[1]], join: { w: w.id } };
+    }
+  // otherwise the point lands on the face of the wall on the side being drawn from, not on its axis
+  const faceHit = (a: Pt, b: Pt, half: number) => {
+    const h0 = hit(a, b),
+      L = dist(a, b);
+    if (!h0 || L < 1e-6) return h0;
+    const nx = -(b[1] - a[1]) / L,
+      ny = (b[0] - a[0]) / L,
+      side = (q: Pt) => (q[0] - h0.q[0]) * nx + (q[1] - h0.q[1]) * ny,
+      s0 = start ? side(start) : 0,
+      s1 = side(raw),
+      s = Math.abs(s0) > 0.01 ? Math.sign(s0) : Math.abs(s1) > 0.005 ? Math.sign(s1) : 0;
+    if (!s) return h0;
+    const ox = nx * s * half,
+      oy = ny * s * half,
+      h1 = hit([a[0] + ox, a[1] + oy], [b[0] + ox, b[1] + oy]);
+    return h1 ? { q: h1.q, d: Math.min(h0.d, h1.d) } : h0;
+  };
 
   let best: { p: Pt; join: JoinRef; d: number } | null = null;
   for (const w of W) {
-    const h = hit(w.a, w.b);
+    const h = faceHit(w.a, w.b, w.th / 200);
     if (h && h.d <= w.th / 200 + tol && (!best || h.d < best.d)) best = { p: h.q, join: { w: w.id }, d: h.d };
   }
   R.forEach((r, i) => {
     for (const s of SIDES) {
       const ax = roomWallAxis(R, r, s);
-      const h = hit(ax.a, ax.b);
+      const h = faceHit(ax.a, ax.b, ax.half);
       if (h && h.d <= ax.half + tol && (!best || h.d < best.d)) best = { p: h.q, join: { r: i, s }, d: h.d };
     }
   });
@@ -145,7 +189,7 @@ export function joints(W: FreeWall[]): Joint[] {
 
 /** Wall length without the parts hidden inside the walls it is joined to. */
 export function effectiveLength(R: Room[], W: FreeWall[], w: FreeWall) {
-  return Math.max(0, wallLength(w) - joinHalf(R, W, w.ja) - joinHalf(R, W, w.jb));
+  return Math.max(0, wallLength(w) - joinHalf(R, W, w.ja, w.a) - joinHalf(R, W, w.jb, w.b));
 }
 
 /** True when another free wall ends at point p (used to square off L corners). */
