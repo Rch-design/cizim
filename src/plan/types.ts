@@ -31,6 +31,8 @@ export interface Room {
   ty?: Partial<Record<Side, WallType>>;
   /** wall thickness override (cm) */
   th?: Partial<Record<Side, number>>;
+  /** locked: cannot be moved, resized or deleted */
+  lk?: boolean;
 }
 
 export type Pt = [number, number];
@@ -50,6 +52,8 @@ export interface FreeWall {
   ty: 'clo' | 'dbl';
   ja?: JoinRef;
   jb?: JoinRef;
+  /** locked: cannot be moved, resized or deleted */
+  lk?: boolean;
 }
 
 /** A straight stair with its stairwell (trémie) in the ceiling above. */
@@ -78,6 +82,8 @@ export interface Stair {
   soffit: boolean;
   /** number of closed triangular sides under the flight */
   side: 0 | 1 | 2;
+  /** locked: cannot be moved, resized or deleted */
+  lk?: boolean;
 }
 
 export interface PlanSettings {

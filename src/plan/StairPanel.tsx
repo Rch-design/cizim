@@ -1,4 +1,5 @@
 import { fmNum, num } from '../lib/format';
+import { LockBox } from './panels';
 import { addStair, deleteStair, type PlanModel } from './model';
 import { stairCalc } from './stairs';
 import type { Side, Stair } from './types';
@@ -63,7 +64,13 @@ export function StairPanel({ m, run, version }: { m: PlanModel; run: Run; versio
           ))}
         </div>
       )}
-      {z ? <StairForm key={z.id} z={z} m={m} run={run} version={version} /> : S.length > 0 && <p className="hint">Düzenlemek için bir merdiven seç.</p>}
+      {z ? (
+        <LockBox obj={z} what="merdiven" run={run}>
+          <StairForm key={z.id} z={z} m={m} run={run} version={version} />
+        </LockBox>
+      ) : (
+        S.length > 0 && <p className="hint">Düzenlemek için bir merdiven seç.</p>
+      )}
     </div>
   );
 }
@@ -125,9 +132,7 @@ function StairForm({ z, m, run, version }: { z: Stair; m: PlanModel; run: Run; v
       </div>
       {!(c.riserOk && c.goingOk && c.blondelOk) && (
         <div className="warn-box">
-          <p>
-            Rahat bir merdiven için 2h + g değeri 60–65 cm, rıht 16–20 cm, basamak derinliği en az 22 cm olmalı.
-          </p>
+          <p>Rahat bir merdiven için 2h + g değeri 60–65 cm, rıht 16–20 cm, basamak derinliği en az 22 cm olmalı.</p>
           <button className="btn small" onClick={() => ((z.rn = Math.round(c.idealRun * 100) / 100), run())}>
             Yatay boyu {Math.round(c.idealRun * 100)} cm yap
           </button>
@@ -136,8 +141,7 @@ function StairForm({ z, m, run, version }: { z: Stair; m: PlanModel; run: Run; v
 
       <h4>Merdiven boşluğu (trémie)</h4>
       <label className="check">
-        <input type="checkbox" checked={z.tr} onChange={(e) => ((z.tr = e.target.checked), run())} /> Tavanda merdiven boşluğu
-        var
+        <input type="checkbox" checked={z.tr} onChange={(e) => ((z.tr = e.target.checked), run())} /> Tavanda merdiven boşluğu var
       </label>
       {z.tr && (
         <>
@@ -187,8 +191,7 @@ function StairForm({ z, m, run, version }: { z: Stair; m: PlanModel; run: Run; v
 
       <h4>Merdiven altı</h4>
       <label className="check">
-        <input type="checkbox" checked={z.soffit} onChange={(e) => ((z.soffit = e.target.checked), run())} /> Altı
-        alçıpan kaplanacak (rampant)
+        <input type="checkbox" checked={z.soffit} onChange={(e) => ((z.soffit = e.target.checked), run())} /> Altı alçıpan kaplanacak (rampant)
       </label>
       <label>
         Yan kapatma (üçgen duvar)

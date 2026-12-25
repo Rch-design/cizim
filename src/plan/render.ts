@@ -51,12 +51,14 @@ interface RenderOpts {
   selS?: string | null;
   /** show clickable joint markers */
   showJoints?: boolean;
+  /** show lock badges (locked objects, and the open lock of the selection) */
+  locks?: boolean;
   /** prefix for pattern ids, so several plans can live in one document */
   idPrefix?: string;
 }
 
 /** Builds the inner markup of the plan SVG. */
-export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, idPrefix = '' }: RenderOpts): string {
+export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [], selS, preview, showJoints, locks, idPrefix = '' }: RenderOpts): string {
   const gr = idPrefix + 'gr',
     hx = idPrefix + 'hx';
   const tk = (r: Room, sd: Side) => Math.max(cm(R, r, sd) / 100, 3 * u);
@@ -273,9 +275,38 @@ export function buildPlanSvg({ R, K, c, sel, vb, u, title, W = [], selW, S = [],
     for (const j of joints(W))
       g += `<circle cx="${j.p[0]}" cy="${j.p[1]}" r="${5 * u}" fill="#fff" stroke="#1f6f8b" stroke-width="${2 * u}"/>`;
   const sw = W.find((w) => w.id === selW);
-  if (sw)
+  if (sw && !sw.lk)
     for (const p of [sw.a, sw.b])
       g += `<circle cx="${p[0]}" cy="${p[1]}" r="${8 * u}" fill="#fff" stroke="#e8710a" stroke-width="${3 * u}"/><circle cx="${p[0]}" cy="${p[1]}" r="${3 * u}" fill="#e8710a"/>`;
+  if (locks) {
+    const badge = (X: number, Y: number, on: boolean, active: boolean, ref: string) =>
+      `<g transform="translate(${X} ${Y}) scale(${u})" style="cursor:pointer">` +
+      `<circle data-k="lock" data-ref="${ref}" r="11" fill="${on ? '#1f5f9a' : '#fff'}" stroke="${active ? '#e8710a' : '#1f5f9a'}" stroke-width="${active ? 3 : 2}" pointer-events="all"/>` +
+      `<path d="${on ? 'M-3.5 -1V-4a3.5 3.5 0 0 1 7 0V-1' : 'M-3.5 -5.5a3.5 3.5 0 0 1 7 0V-1'}" fill="none" stroke="${on ? '#fff' : '#1f5f9a'}" stroke-width="1.8" pointer-events="none"/>` +
+      `<rect x="-5" y="-1.5" width="10" height="7.5" rx="1.5" fill="${on ? '#fff' : '#1f5f9a'}" pointer-events="none"/></g>`;
+    R.forEach((r, i) => {
+      const active = i === c && !selW && !selS;
+      if (r.lk || active) g += badge(r.x + r.w - 18 * u, r.y + 18 * u, !!r.lk, active, 'r:' + i);
+    });
+    for (const w of W) {
+      const active = w.id === selW;
+      if (!w.lk && !active) continue;
+      const L = wallLength(w) || 1,
+        off = w.th / 200 + 22 * u,
+        nx = -(w.b[1] - w.a[1]) / L,
+        ny = (w.b[0] - w.a[0]) / L,
+        // the length label sits on the side given by the angle folded into (-90°, 90°]; the badge goes opposite
+        rad = ny === 0 ? Math.PI / 2 : Math.atan(-nx / ny),
+        s = nx * Math.sin(rad) - ny * Math.cos(rad) > 0 ? -1 : 1;
+      g += badge((w.a[0] + w.b[0]) / 2 + s * nx * off, (w.a[1] + w.b[1]) / 2 + s * ny * off, !!w.lk, active, 'w:' + w.id);
+    }
+    for (const z of S) {
+      const active = z.id === selS;
+      if (!z.lk && !active) continue;
+      const [x, y, w] = stairRect(z);
+      g += badge(x + w - 14 * u, y + 14 * u, !!z.lk, active, 's:' + z.id);
+    }
+  }
   if (preview) {
     const { a, b, th, snapped } = preview;
     g += `<circle cx="${a[0]}" cy="${a[1]}" r="${5 * u}" fill="#e8710a"/>`;

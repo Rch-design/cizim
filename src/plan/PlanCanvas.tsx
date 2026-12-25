@@ -30,9 +30,11 @@ interface Props {
   onStair?: () => void;
   /** the length label of a pen wall was tapped */
   onWallLength?: (id: string) => void;
+  /** a lock was toggled (or a locked object was poked when tried=true) */
+  onLock?: (locked: boolean, tried?: boolean) => void;
 }
 
-export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength }: Props) {
+export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair, onWallLength, onLock }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const hold = useRef(0);
 
@@ -61,6 +63,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       selS: m.selS,
       preview,
       showJoints: !m.pen,
+      locks: !m.pen,
       vb,
       u,
       title: m.p.name,
@@ -97,6 +100,16 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     m.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     const target = e.target as SVGElement;
     const D = target.dataset || {};
+    if (!m.pen && D.k === 'lock' && m.fingers.size === 1) {
+      e.preventDefault();
+      m.fingers.delete(e.pointerId);
+      const [t, id] = D.ref!.split(':');
+      const obj = t === 'r' ? R[+id] : t === 'w' ? (m.p.W || []).find((w) => w.id === id) : (m.p.S || []).find((z) => z.id === id);
+      if (obj) obj.lk = !obj.lk || undefined;
+      onChange(true);
+      onLock?.(!!obj?.lk);
+      return;
+    }
     if (!m.pen && D.k === 'fw' && m.fingers.size === 1) {
       e.preventDefault();
       m.fingers.delete(e.pointerId);
@@ -104,13 +117,22 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       m.sel = null;
       m.selS = null;
       onChange(false);
-      onWallLength?.(D.w!);
+      if (!(m.p.W || []).find((w) => w.id === D.w)?.lk) onWallLength?.(D.w!);
+      else onLock?.(true, true);
       return;
     }
     if (!m.pen && D.k && m.fingers.size === 1) {
       e.preventDefault();
       m.fingers.delete(e.pointerId);
       const room = R[+D.r!];
+      if (room.lk) {
+        m.c = +D.r!;
+        m.selW = null;
+        m.selS = null;
+        onChange(false);
+        onLock?.(true, true);
+        return;
+      }
       onDimension({
         k: D.k as 'w' | 'g',
         s: D.s as Side,
@@ -141,6 +163,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       u = 1 / svgRef.current!.getScreenCTM()!.a,
       tol = 18 * u;
     const W = m.p.W || [];
+    const pan = (): Drag => ({ pan: [e.clientX, e.clientY], px: m.px, py: m.py });
     // fingers are less precise than a mouse pointer
     const k = e.pointerType === 'mouse' ? 1 : 2.2;
     const grabEnd = (w: FreeWall, end: 'a' | 'b'): Drag => ({
@@ -171,7 +194,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         capture(e);
         onChange(false);
         // press and hold on a drawn wall picks it up instead of starting a new one
-        const w = [...W].reverse().find(onBody);
+        const w = [...W].reverse().find((q) => !q.lk && onBody(q));
         if (w) {
           const end = (['a', 'b'] as const).find((q) => dist(w[q], [x, y]) < 12 * k * u);
           const pen = m.drag;
@@ -195,7 +218,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       return;
     }
     const cur = W.find((w) => w.id === m.selW);
-    if (cur)
+    if (cur && !cur.lk)
       for (const end of ['a', 'b'] as const)
         if (dist(cur[end], [x, y]) < 12 * k * u) {
           m.drag = grabEnd(cur, end);
@@ -217,7 +240,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       m.sel = null;
       m.selS = null;
       m.selW = hit.id;
-      m.drag = grabBody(hit);
+      m.drag = hit.lk ? pan() : grabBody(hit);
       capture(e);
       onChange(false);
       return;
@@ -230,7 +253,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         const g = h.e,
           a = g[0] ? x : y,
           b = g[0] ? y : x;
-        if (a > g[2] && a < g[3] && Math.abs(b - g[1]) < tol) {
+        if (!R[i].lk && a > g[2] && a < g[3] && Math.abs(b - g[1]) < tol) {
           m.c = i;
           m.drag = { op: h.o, r: R[i], s: h.s, d: a - g[2] };
           capture(e);
@@ -253,7 +276,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       for (const z of [...(m.p.S || [])].reverse())
         if (insideStair(z, x, y)) {
           m.selS = z.id;
-          m.drag = { moveS: z, dx: x - z.x, dy: y - z.y };
+          m.drag = z.lk ? pan() : { moveS: z, dx: x - z.x, dy: y - z.y };
           capture(e);
           onStair?.();
           onChange(false);
@@ -262,7 +285,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     m.selS = null;
     const i = best ? best.i : R.findIndex((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.l);
     if (i < 0) {
-      m.drag = { pan: [e.clientX, e.clientY], px: m.px, py: m.py };
+      m.drag = pan();
       capture(e);
       onChange(false);
       return;
@@ -274,8 +297,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       const g = edge(r, best.s),
         list: [Room, Side][] = [[r, best.s]];
       for (const q of R) if (q !== r) for (const s of SIDES) if (lap(g, edge(q, s))) list.push([q, s]);
-      m.drag = { list, v: g[0] };
-    } else m.drag = { move: r, dx: x - r.x, dy: y - r.y };
+      m.drag = list.some(([q]) => q.lk) ? pan() : { list, v: g[0] };
+    } else m.drag = r.lk ? pan() : { move: r, dx: x - r.x, dy: y - r.y };
     capture(e);
     onChange(false);
   };

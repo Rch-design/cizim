@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Client } from '../data/types';
 import { fmNum, num } from '../lib/format';
 import type { PlanQuantities } from './calc';
@@ -47,48 +47,50 @@ export function RoomPanel({ m, run, version }: { m: PlanModel; run: Run; version
   return (
     <div>
       <p className="hint top">Plandaki bir odaya dokunarak seç.</p>
-      <label>
-        Oda adı
-        <input value={room.n} onChange={(e) => ((room.n = e.target.value), run())} />
-      </label>
-      <div className="grid2">
+      <LockBox obj={room} what="oda" run={run}>
         <label>
-          En (m)
-          <input
-            type="number"
-            step="0.05"
-            key={'w' + version}
-            defaultValue={room.w}
-            onBlur={(e) => {
-              const v = num(e.target.value);
-              if (v >= 0.6) room.w = v;
-              run();
-            }}
-          />
+          Oda adı
+          <input value={room.n} onChange={(e) => ((room.n = e.target.value), run())} />
         </label>
+        <div className="grid2">
+          <label>
+            En (m)
+            <input
+              type="number"
+              step="0.05"
+              key={'w' + version}
+              defaultValue={room.w}
+              onBlur={(e) => {
+                const v = num(e.target.value);
+                if (v >= 0.6) room.w = v;
+                run();
+              }}
+            />
+          </label>
+          <label>
+            Boy (m)
+            <input
+              type="number"
+              step="0.05"
+              key={'l' + version}
+              defaultValue={room.l}
+              onBlur={(e) => {
+                const v = num(e.target.value);
+                if (v >= 0.6) room.l = v;
+                run();
+              }}
+            />
+          </label>
+        </div>
         <label>
-          Boy (m)
-          <input
-            type="number"
-            step="0.05"
-            key={'l' + version}
-            defaultValue={room.l}
-            onBlur={(e) => {
-              const v = num(e.target.value);
-              if (v >= 0.6) room.l = v;
-              run();
-            }}
-          />
+          Odanın plakası
+          <select value={room.pl || 'std'} onChange={(e) => ((room.pl = e.target.value as PlateType), run())}>
+            <option value="std">Standart</option>
+            <option value="hyd">Hydro (yeşil)</option>
+            <option value="feu">Yangın (pembe)</option>
+          </select>
         </label>
-      </div>
-      <label>
-        Odanın plakası
-        <select value={room.pl || 'std'} onChange={(e) => ((room.pl = e.target.value as PlateType), run())}>
-          <option value="std">Standart</option>
-          <option value="hyd">Hydro (yeşil)</option>
-          <option value="feu">Yangın (pembe)</option>
-        </select>
-      </label>
+      </LockBox>
     </div>
   );
 }
@@ -100,46 +102,47 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
     return (
       <div>
         <h4>Kalemle çizilen duvar</h4>
-        <div className="grid2">
+        <LockBox obj={free} what="duvar" run={run}>
+          <div className="grid2">
+            <label>
+              Uzunluk (cm)
+              <input
+                type="number"
+                key={'fl' + version}
+                defaultValue={Math.round(wallLength(free) * 100)}
+                onBlur={(e) => (setFreeWallLength(m, free.id, num(e.target.value) / 100), run())}
+              />
+            </label>
+            <label>
+              Kalınlık (cm)
+              <input
+                type="number"
+                step="0.5"
+                key={'ft' + version}
+                defaultValue={free.th}
+                onBlur={(e) => {
+                  const v = num(e.target.value);
+                  if (v > 0) free.th = v;
+                  run();
+                }}
+              />
+            </label>
+          </div>
           <label>
-            Uzunluk (cm)
-            <input
-              type="number"
-              key={'fl' + version}
-              defaultValue={Math.round(wallLength(free) * 100)}
-              onBlur={(e) => (setFreeWallLength(m, free.id, num(e.target.value) / 100), run())}
-            />
+            Duvar tipi
+            <select value={free.ty} onChange={(e) => ((free.ty = e.target.value as 'clo' | 'dbl'), run())}>
+              <option value="clo">Cloison (iki yüz)</option>
+              <option value="dbl">Doublage (tek yüz)</option>
+            </select>
           </label>
-          <label>
-            Kalınlık (cm)
-            <input
-              type="number"
-              step="0.5"
-              key={'ft' + version}
-              defaultValue={free.th}
-              onBlur={(e) => {
-                const v = num(e.target.value);
-                if (v > 0) free.th = v;
-                run();
-              }}
-            />
-          </label>
-        </div>
-        <label>
-          Duvar tipi
-          <select value={free.ty} onChange={(e) => ((free.ty = e.target.value as 'clo' | 'dbl'), run())}>
-            <option value="clo">Cloison (iki yüz)</option>
-            <option value="dbl">Doublage (tek yüz)</option>
-          </select>
-        </label>
-        <p className="hint">
-          Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları
-          sürükleyerek uzat veya döndür, duvarı gövdesinden sürükleyerek taşı, ölçü yazısına dokunarak cm yaz.
-          Birleşimi kaldırmak için birleşim noktasına dokun.
-        </p>
-        <button className="btn block danger" onClick={() => (deleteFreeWall(m, free.id), run())}>
-          Duvarı sil
-        </button>
+          <p className="hint">
+            Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları sürükleyerek uzat veya
+            döndür, duvarı gövdesinden sürükleyerek taşı, ölçü yazısına dokunarak cm yaz. Birleşimi kaldırmak için birleşim noktasına dokun.
+          </p>
+          <button className="btn block danger" onClick={() => (deleteFreeWall(m, free.id), run())}>
+            Duvarı sil
+          </button>
+        </LockBox>
       </div>
     );
 
@@ -156,35 +159,33 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
           {room.n} · {sel} duvarı
         </h4>
       )}
-      <div className="grid2">
-        <label>
-          Duvar tipi
-          <select
-            disabled={!sel}
-            value={sel ? wt(R, room, sel) : ''}
-            onChange={(e) => (setWallType(m, e.target.value as WallType), run())}
-          >
-            {!sel && <option value="" />}
-            <option value="dbl">Doublage</option>
-            <option value="clo">Cloison (iki yüz)</option>
-            <option value="none">Dokunulmayacak</option>
-          </select>
-        </label>
-        <label>
-          Kalınlık (cm)
-          <input
-            type="number"
-            step="0.5"
-            disabled={!sel}
-            key={'th' + version}
-            defaultValue={sel ? cm(R, room, sel) : ''}
-            onBlur={(e) => (setThickness(m, num(e.target.value)), run())}
-          />
-        </label>
-      </div>
-      <button className="btn block" disabled={!near.length} onClick={() => (toggleMerge(m), run())}>
-        {isJoined ? 'Odaları ayır' : 'Odaları birleştir'}
-      </button>
+      <LockBox obj={room} what="oda" run={run}>
+        <div className="grid2">
+          <label>
+            Duvar tipi
+            <select disabled={!sel} value={sel ? wt(R, room, sel) : ''} onChange={(e) => (setWallType(m, e.target.value as WallType), run())}>
+              {!sel && <option value="" />}
+              <option value="dbl">Doublage</option>
+              <option value="clo">Cloison (iki yüz)</option>
+              <option value="none">Dokunulmayacak</option>
+            </select>
+          </label>
+          <label>
+            Kalınlık (cm)
+            <input
+              type="number"
+              step="0.5"
+              disabled={!sel}
+              key={'th' + version}
+              defaultValue={sel ? cm(R, room, sel) : ''}
+              onBlur={(e) => (setThickness(m, num(e.target.value)), run())}
+            />
+          </label>
+        </div>
+        <button className="btn block" disabled={!near.length} onClick={() => (toggleMerge(m), run())}>
+          {isJoined ? 'Odaları ayır' : 'Odaları birleştir'}
+        </button>
+      </LockBox>
     </div>
   );
 }
@@ -214,71 +215,73 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
   return (
     <div>
       <p className="hint top">Seçili oda: {room.n}</p>
-      <div className="grid2">
-        <label>
-          Tür
-          <select
-            value={t}
-            onChange={(e) => {
-              const v = e.target.value as OpeningKind;
-              setT(v);
-              setW(v === 'Kapı' ? 0.9 : 1.2);
-              setH(v === 'Kapı' ? 2.1 : 1.2);
-            }}
-          >
-            <option value="Kapı">Kapı</option>
-            <option value="Pencere">Pencere</option>
-          </select>
-        </label>
-        <label>
-          Duvar
-          <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-            {(['A', 'B', 'C', 'D'] as Side[]).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Genişlik (m)
-          <NumInput step="0.01" value={w} onValue={setW} />
-        </label>
-        <label>
-          Yükseklik (m)
-          <NumInput step="0.01" value={h} onValue={setH} />
-        </label>
-        <label>
-          Kapı yönü
-          <select value={dir} disabled={t !== 'Kapı'} onChange={(e) => setDir(+e.target.value)}>
-            <option value={0}>Sola açılır</option>
-            <option value={1}>Sağa açılır</option>
-          </select>
-        </label>
-        <div className="field-btn">
-          <button className="btn primary" onClick={add}>
-            Ekle
-          </button>
+      <LockBox obj={room} what="oda" run={run}>
+        <div className="grid2">
+          <label>
+            Tür
+            <select
+              value={t}
+              onChange={(e) => {
+                const v = e.target.value as OpeningKind;
+                setT(v);
+                setW(v === 'Kapı' ? 0.9 : 1.2);
+                setH(v === 'Kapı' ? 2.1 : 1.2);
+              }}
+            >
+              <option value="Kapı">Kapı</option>
+              <option value="Pencere">Pencere</option>
+            </select>
+          </label>
+          <label>
+            Duvar
+            <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+              {(['A', 'B', 'C', 'D'] as Side[]).map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Genişlik (m)
+            <NumInput step="0.01" value={w} onValue={setW} />
+          </label>
+          <label>
+            Yükseklik (m)
+            <NumInput step="0.01" value={h} onValue={setH} />
+          </label>
+          <label>
+            Kapı yönü
+            <select value={dir} disabled={t !== 'Kapı'} onChange={(e) => setDir(+e.target.value)}>
+              <option value={0}>Sola açılır</option>
+              <option value={1}>Sağa açılır</option>
+            </select>
+          </label>
+          <div className="field-btn">
+            <button className="btn primary" onClick={add}>
+              Ekle
+            </button>
+          </div>
         </div>
-      </div>
-      {err && <p className="warn">{err}</p>}
-      <ul className="list">
-        {room.o.map((o, i) => (
-          <li key={i}>
-            <span>
-              {o.t}, {o.s} duvarı: {fmNum(o.w)} × {fmNum(o.h)} m
-            </span>
-            <span className="row">
-              {o.t === 'Kapı' && (
-                <button className="btn small" onClick={() => ((o.r = o.r ? 0 : 1), run())}>
-                  Yönü çevir
+        {err && <p className="warn">{err}</p>}
+        <ul className="list">
+          {room.o.map((o, i) => (
+            <li key={i}>
+              <span>
+                {o.t}, {o.s} duvarı: {fmNum(o.w)} × {fmNum(o.h)} m
+              </span>
+              <span className="row">
+                {o.t === 'Kapı' && (
+                  <button className="btn small" onClick={() => ((o.r = o.r ? 0 : 1), run())}>
+                    Yönü çevir
+                  </button>
+                )}
+                <button className="btn small danger" onClick={() => (room.o.splice(i, 1), run())}>
+                  Sil
                 </button>
-              )}
-              <button className="btn small danger" onClick={() => (room.o.splice(i, 1), run())}>
-                Sil
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </LockBox>
     </div>
   );
 }
@@ -380,9 +383,7 @@ export function QuantityPanel({ m, q, run }: { m: PlanModel; q: PlanQuantities; 
           ))}
         </tbody>
       </table>
-      <p className="hint">
-        Miktarlar tahminidir: BA13 plaka 1,20 m, profiller 3 m. Sipariş vermeden önce şantiyeye göre kontrol et.
-      </p>
+      <p className="hint">Miktarlar tahminidir: BA13 plaka 1,20 m, profiller 3 m. Sipariş vermeden önce şantiyeye göre kontrol et.</p>
       <button className="btn block" onClick={() => window.print()}>
         Planı ve metrajı yazdır (PDF)
       </button>
@@ -419,6 +420,25 @@ export function StairRows({ q }: { q: PlanQuantities }) {
           <td>{fmNum(z.sides)} m²</td>
         </tr>
       )}
+    </>
+  );
+}
+
+/** Shows a lock notice and disables the editing controls of a locked object. */
+export function LockBox({ obj, what, run, children }: { obj: { lk?: boolean }; what: string; run: Run; children: ReactNode }) {
+  return (
+    <>
+      {obj.lk && (
+        <div className="lock-note" role="status">
+          <span>🔒 Bu {what} kilitli: taşınamaz, boyutu değişmez, silinemez.</span>
+          <button className="btn small" onClick={() => ((obj.lk = undefined), run())}>
+            Kilidi aç
+          </button>
+        </div>
+      )}
+      <fieldset className="lock-fs" disabled={!!obj.lk}>
+        {children}
+      </fieldset>
     </>
   );
 }

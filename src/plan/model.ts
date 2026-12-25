@@ -269,6 +269,7 @@ export function separateAt(m: PlanModel, p: Pt) {
       }
     }
   for (const [w, end, back] of moves) {
+    if (w.lk) continue;
     const from = w[end],
       to = end === 'a' ? w.b : w.a,
       L = dist(from, to);
@@ -341,12 +342,19 @@ export function selection(m: PlanModel): Clip | null {
 
 export function canDelete(m: PlanModel): boolean {
   const s = selection(m);
-  return !!s;
+  return !!s && !s.v.lk;
+}
+
+export function toggleLock(m: PlanModel): boolean {
+  const s = selection(m);
+  if (!s) return false;
+  s.v.lk = !s.v.lk || undefined;
+  return true;
 }
 
 export function deleteSelection(m: PlanModel) {
   const s = selection(m);
-  if (!s) return;
+  if (!s || s.v.lk) return;
   if (s.k === 'wall') deleteFreeWall(m, s.v.id);
   else if (s.k === 'stair') deleteStair(m, s.v.id);
   else deleteRoom(m);
@@ -362,6 +370,7 @@ export function copySelection(m: PlanModel): boolean {
 /** Inserts a copy of `c` next to the original and selects it. */
 function insertCopy(m: PlanModel, c: Clip) {
   const v = structuredClone(c.v);
+  delete v.lk;
   m.sel = null;
   m.selW = null;
   m.selS = null;

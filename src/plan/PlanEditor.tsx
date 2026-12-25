@@ -17,6 +17,7 @@ import {
   selection,
   separateAt,
   setFreeWallLength,
+  toggleLock,
   undo,
   type PlanModel,
 } from './model';
@@ -75,7 +76,9 @@ export function PlanEditor({ project }: { project: Project }) {
     copy: () => copySelection(m) && (flash('Kopyalandı'), bump()),
     paste: () => pasteClip(m) && (run(), flash('Yapıştırıldı')),
     duplicate: () => duplicateSelection(m) && (run(), flash('Çoğaltıldı')),
-    remove: () => canDelete(m) && (deleteSelection(m), run(), flash('Silindi')),
+    remove: () =>
+      canDelete(m) ? (deleteSelection(m), run(), flash('Silindi')) : selection(m)?.v.lk && flash('Kilitli: önce kilidi aç'),
+    lock: () => toggleLock(m) && (run(), flash(selection(m)?.v.lk ? 'Kilitlendi' : 'Kilit açıldı')),
   };
 
   const togglePen = (on = !m.pen) => {
@@ -212,6 +215,7 @@ export function PlanEditor({ project }: { project: Project }) {
               onDimension={(d) => setDim(d)}
               onJoint={(pt) => setJoint(pt)}
               onStair={() => setPanel('stair')}
+              onLock={(on, tried) => flash(tried ? 'Kilitli: önce kilidi aç' : on ? 'Kilitlendi' : 'Kilit açıldı')}
               onWallLength={(id) => {
                 const w = (p.W || []).find((x) => x.id === id);
                 if (w) setWlen({ id, value: Math.round(wallLength(w) * 100) });
@@ -384,7 +388,7 @@ function SelectionBar({
 }: {
   m: PlanModel;
   note: string;
-  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove', () => unknown>;
+  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove' | 'lock', () => unknown>;
 }) {
   const s = selection(m);
   const name = !s
@@ -408,6 +412,9 @@ function SelectionBar({
       </button>
       <button className="btn small" disabled={!s} onClick={actions.duplicate} title="Çoğalt (Ctrl+D)">
         ⊕ Çoğalt
+      </button>
+      <button className="btn small" disabled={!s} aria-pressed={!!s?.v.lk} onClick={actions.lock} title={s?.v.lk ? 'Kilidi aç' : 'Kilitle: taşınamaz, boyutu değişmez, silinemez'}>
+        {s?.v.lk ? '🔒 Kilitli' : '🔓 Kilitle'}
       </button>
       <button className="btn small danger" disabled={!canDelete(m)} onClick={actions.remove} title="Sil (Delete)">
         ✕ Sil
