@@ -2,6 +2,8 @@
 
 Alçıpan / plâtrerie işleri için çok odalı plan çizimi ve metraj uygulaması. Arayüz Türkçe.
 
+Canlı adres: https://rch-design.github.io/cizim/ (`main`e her push'ta `.github/workflows/pages.yml` yeniden yayınlar). Veriler her cihazın kendi tarayıcısında saklanır; cihazlar arası taşımak için Planlar sayfasındaki yedek indir / geri yükle kullanılır.
+
 ## Çalıştırma
 
 ```bash
