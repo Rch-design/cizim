@@ -247,68 +247,6 @@ export function buildPlanSvg({
     }
   }
 
-  // exterior dimension chains
-  if (R.length) {
-    const half = (r: Room, d: Side) => cm(R, r, d) / 100,
-      lo = { D: Math.min(...R.map((r) => r.x - half(r, 'D'))), A: Math.min(...R.map((r) => r.y - half(r, 'A'))) },
-      hi = { B: Math.max(...R.map((r) => r.x + r.w + half(r, 'B'))), C: Math.max(...R.map((r) => r.y + r.l + half(r, 'C'))) };
-    for (const d of SIDES) {
-      const h = d === 'A' || d === 'C',
-        k = isH(d) ? -1 : 1,
-        face = d === 'A' ? lo.A : d === 'D' ? lo.D : d === 'B' ? hi.B : hi.C,
-        from = h ? lo.D : lo.A,
-        to = h ? hi.B : hi.C;
-      const cuts: number[] = [];
-      for (const r of R)
-        if (!match(R, r, d).length) {
-          const E = edge(r, d);
-          cuts.push(E[2], E[3]);
-        }
-      cuts.sort((a, b) => a - b);
-      const pts = [from];
-      for (const v of cuts) if (v - pts[pts.length - 1] > 0.25 && to - v > 0.25) pts.push(v);
-      pts.push(to);
-      const P = (a: number, o: number) => (h ? [a, face + k * o] : [face + k * o, a]),
-        ln = (a: number[], b: number[]) => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="currentColor" stroke-width="${u}"/>`;
-      const tw = (v: number) => {
-        const d2: Side = h ? 'B' : 'C',
-          r = R.find((r) => Math.abs(edge(r, d2)[1] - v) < 0.03 && match(R, r, d2).some(([q]) => !joined(r, q)));
-        return r ? cm(R, r, d2) / 100 : 0;
-      };
-      const Tl = h ? lo.D : lo.A,
-        il = Math.min(...R.map((r) => (h ? r.x : r.y))),
-        ih = Math.max(...R.map((r) => (h ? r.x + r.w : r.y + r.l)));
-      const mid = pts.slice(1, -1).filter((v) => v - il > 0.25 && ih - v > 0.25),
-        marks = [Tl, il],
-        lab: [number, number][] = [[il - Tl, 1]];
-      let prev = il,
-        sum = 0;
-      for (const v of mid) {
-        const t = tw(v);
-        lab.push([v - prev, 0]);
-        marks.push(v - t / 2);
-        if (t) {
-          lab.push([t, 1]);
-          marks.push(v + t / 2);
-        }
-        prev = v;
-        sum += t;
-      }
-      lab.push([ih - prev, 0], [to - ih, 1]);
-      marks.push(ih, to);
-      const chain = (m: number[], lb: [number, number][], off: number) => {
-        g += ln(P(m[0], off), P(m[m.length - 1], off));
-        for (const v of m) g += ln(P(v, off - 4 * u), P(v, off + 4 * u));
-        lb.forEach(([val, wall], i) => {
-          const [X, Y] = P((m[i] + m[i + 1]) / 2, off + (k < 0 ? 3 : 10) * u + (wall ? k * 9 * u : 0));
-          g += `<text x="${X}" y="${Y}" text-anchor="middle" font-size="${8 * u}" fill="${wall ? '#b4232a' : 'currentColor'}" ${h ? '' : `transform="rotate(-90 ${X} ${Y})"`}>${Math.round(val * 100)}</text>`;
-        });
-      };
-      chain(marks, lab, 22 * u);
-      chain([Tl, to], [[to - Tl + sum, 0]], 50 * u);
-    }
-  }
-
   const sw = W.find((w) => w.id === selW);
   if (sw && !sw.lk)
     for (const p of [sw.a, sw.b])
