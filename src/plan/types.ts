@@ -41,6 +41,9 @@ export type Stroke = Pt[];
 /** What a free wall end is joined to: another free wall, or a room wall. */
 export type JoinRef = { w: string } | { r: number; s: Side };
 
+/** A door or window in a pen wall; `p` is measured from end a. */
+export type WallOpening = Omit<Opening, 's'>;
+
 /** A wall drawn with the pen, from point a to point b (plan metres). */
 export interface FreeWall {
   id: string;
@@ -54,6 +57,7 @@ export interface FreeWall {
   jb?: JoinRef;
   /** free angle: dragging an end may rotate the wall; otherwise it keeps its direction */
   fa?: boolean;
+  o?: WallOpening[];
   /** locked: cannot be moved, resized or deleted */
   lk?: boolean;
 }
@@ -127,4 +131,3 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   pla: true,
   iso: true,
 };
-

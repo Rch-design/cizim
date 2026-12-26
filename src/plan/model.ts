@@ -1,7 +1,9 @@
 import { edge, lap, match, places } from './geometry';
 import type { ViewBox } from './render';
-import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stair, Stroke } from './types';
-import { dist, endsAt, followEnd, joinHalf, samePoint, type Snap } from './walls';
+import { enclosedRegions } from './regions';
+import { stairRect } from './stairs';
+import type { FreeWall, JoinRef, Opening, Project, Pt, Room, Side, Stair, Stroke, WallOpening } from './types';
+import { dist, endsAt, followEnd, joinHalf, openSpan, samePoint, type Snap } from './walls';
 import { uid } from '../lib/format';
 import { SIDES } from './types';
 
@@ -34,6 +36,10 @@ export interface Drag {
   moved?: boolean;
   /** wall end under a touch that is not yet held long enough to drag it */
   tap?: Pt;
+  /** door or window of a pen wall being slid along it; d = grab offset from its start (m) */
+  wOp?: { w: FreeWall; o: WallOpening; d: number };
+  /** screen point where a stair was pressed: releasing there without a hold opens its panel */
+  stairTap?: [number, number];
 }
 
 export type EndRef = [FreeWall, 'a' | 'b'];
@@ -311,9 +317,19 @@ export function setFreeWallAngle(m: PlanModel, id: string, deg: number) {
   if (!follow.length) delete w.jb;
 }
 
-/** Adds a stair inside the selected room, against its top-left corner, and selects it. */
-export function addStair(m: PlanModel): Stair {
-  const r = m.p.R[m.c] || m.p.R[0];
+/**
+ * Adds a stair and selects it. With a pen wall selected it runs along that wall, against the face looking
+ * into the closed area next to it. Otherwise, with `at` (a plan point), it is centred there, kept inside the
+ * room under that point if any; without either it goes in the selected room, against its top-left corner.
+ */
+export function addStair(m: PlanModel, at?: Pt): Stair {
+  const wall = (m.p.W || []).find((q) => q.id === m.selW);
+  if (wall) at = undefined;
+  const r = wall
+    ? undefined
+    : at
+      ? m.p.R.find((q) => at[0] > q.x && at[0] < q.x + q.w && at[1] > q.y && at[1] < q.y + q.l)
+      : m.p.R[m.c] || m.p.R[0];
   const z: Stair = {
     id: uid('s'),
     x: r ? r.x : 0,
@@ -334,6 +350,31 @@ export function addStair(m: PlanModel): Stair {
     if (!along) z.dir = 'B';
     z.wd = Math.min(z.wd, along ? r.w : r.l);
     z.rn = Math.min(z.rn, along ? r.l : r.w);
+  }
+  if (wall) {
+    const L = dist(wall.a, wall.b) || 1,
+      ux = (wall.b[0] - wall.a[0]) / L,
+      uy = (wall.b[1] - wall.a[1]) / L,
+      [s0, s1] = openSpan(m.p.R, m.p.W || [], wall),
+      mid: Pt = [wall.a[0] + (ux * (s0 + s1)) / 2, wall.a[1] + (uy * (s0 + s1)) / 2],
+      area = enclosedRegions(m.p.R, m.p.W || []).sort((p, q) => dist([p.x, p.y], mid) - dist([q.x, q.y], mid))[0],
+      side = area && (area.x - mid[0]) * uy - (area.y - mid[1]) * ux < 0 ? -1 : 1;
+    z.dir = Math.abs(ux) >= Math.abs(uy) ? 'B' : 'A';
+    z.rn = Math.min(z.rn, Math.max(1, Math.floor((s1 - s0) * 100) / 100));
+    const [, , w, l] = stairRect(z),
+      off = wall.th / 200 + z.wd / 2,
+      c: Pt = [mid[0] + uy * off * side, mid[1] - ux * off * side];
+    z.x = Math.round((c[0] - w / 2) * 100) / 100;
+    z.y = Math.round((c[1] - l / 2) * 100) / 100;
+  } else if (at) {
+    const [, , w, l] = stairRect(z),
+      g = (v: number) => Math.round(v * 20) / 20;
+    z.x = g(at[0] - w / 2);
+    z.y = g(at[1] - l / 2);
+    if (r) {
+      z.x = Math.max(r.x, Math.min(z.x, r.x + r.w - w));
+      z.y = Math.max(r.y, Math.min(z.y, r.y + r.l - l));
+    }
   }
   (m.p.S = m.p.S || []).push(z);
   m.selS = z.id;

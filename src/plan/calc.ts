@@ -1,7 +1,7 @@
 import { edge, joined, lap, match, places, solid, up, wt } from './geometry';
 import { stairCalc, type StairQuantities } from './stairs';
 import type { FreeWall, PlanSettings, PlateType, Room, Side, Stair } from './types';
-import { effectiveLength } from './walls';
+import { effectiveLength, wallPlaces } from './walls';
 import { enclosedRegions } from './regions';
 import { SIDES } from './types';
 
@@ -163,13 +163,24 @@ export function computeQuantities(R: Room[], s: PlanSettings, W: FreeWall[] = []
   for (const w of W) {
     const L = effectiveLength(R, W, w);
     if (L <= 0) continue;
+    const faces = w.ty === 'dbl' ? 1 : 2;
     if (M) {
-      const faces = w.ty === 'dbl' ? 1 : 2;
       pl.std += L * h * faces;
       face[w.ty] += L * h * faces;
     }
     frame += L;
     st += up(L / sp) + 1;
+    for (const { o } of wallPlaces(R, W, w)) {
+      const area = o.w * o.h;
+      openings++;
+      st += 2;
+      open += area;
+      if (o.t === 'Kapı') frameDoor += o.w;
+      if (M) {
+        pl.std -= area * faces;
+        face[w.ty] -= area * faces;
+      }
+    }
   }
 
   const stairs: StairQuantities = { count: S.length, tremie: 0, lining: 0, soffit: 0, sides: 0 };

@@ -1,7 +1,7 @@
 import { cm, cornerExt, edge, joined, len, match, out, places, segs, solid, wt } from './geometry';
 import { stairCalc, stairPoint, stairRect, tremieRect } from './stairs';
 import type { FreeWall, Pt, Room, Side, Stair, Stroke } from './types';
-import { endsMeet, wallLength } from './walls';
+import { endsMeet, wallLength, wallPlaces } from './walls';
 import { enclosedRegions, type Region } from './regions';
 import { SIDES } from './types';
 import { esc, fmNum } from '../lib/format';
@@ -108,10 +108,37 @@ export function buildPlanSvg({
   for (const w of W) g += fw(w, 2 * u, 'currentColor');
   for (const r of R) for (const d of SIDES) g += wl(r, d, tk(r, d), wt(R, r, d) === 'none' ? '#c4c9cc' : `url(#${hx})`);
   for (const w of W) g += fw(w, 0, w.ty === 'dbl' ? '#dfe6ea' : `url(#${hx})`);
+  for (const w of W) if (w.id === selW) g += fw(w, 0, 'rgba(232,113,10,.55)');
+  // doors and windows of pen walls; doors swing to the left of the a→b direction
+  for (const w of W) {
+    const L = wallLength(w);
+    if (L < 0.05) continue;
+    const ux = (w.b[0] - w.a[0]) / L,
+      uy = (w.b[1] - w.a[1]) / L,
+      T = Math.max(w.th / 100, 3 * u),
+      P = (s: number, off: number): Pt => [w.a[0] + ux * s + uy * off, w.a[1] + uy * s - ux * off],
+      ln = (p: Pt, q: Pt, sw: number, col = 'currentColor') =>
+        `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${col}" stroke-width="${sw}"/>`;
+    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    if (ang > 90) ang -= 180;
+    if (ang <= -90) ang += 180;
+    for (const { o, s0, s1 } of wallPlaces(R, W, w)) {
+      g += ln(P(s0, 0), P(s1, 0), T + 4 * u, '#fff') + ln(P(s0, -T / 2), P(s0, T / 2), 2 * u) + ln(P(s1, -T / 2), P(s1, T / 2), 2 * u);
+      if (o.t === 'Kapı') {
+        const hg = o.r ? s1 : s0,
+          A = P(hg, 0),
+          Lf = P(hg, o.w),
+          B = P(o.r ? s0 : s1, 0),
+          sw = (Lf[0] - A[0]) * (B[1] - A[1]) - (Lf[1] - A[1]) * (B[0] - A[0]) > 0 ? 1 : 0;
+        g += ln(A, Lf, 2 * u) + `<path d="M${Lf} A${o.w} ${o.w} 0 0 ${sw} ${B}" fill="none" stroke="currentColor" stroke-width="${u}"/>`;
+      } else for (const d of [-T / 3, T / 3]) g += ln(P(s0, d), P(s1, d), 1.5 * u);
+      const [X, Y] = P((s0 + s1) / 2, -(T / 2 + 9 * u));
+      g += `<text x="${X}" y="${Y}" text-anchor="middle" dominant-baseline="middle" font-size="${8 * u}" fill="#1f5f9a" transform="rotate(${ang} ${X} ${Y})">${Math.round(o.w * 100)}×${Math.round(o.h * 100)}</text>`;
+    }
+  }
   for (const z of S) g += stairSvg(z, u, z.id === selS);
   if (sel && R[c]) g += wl(R[c], sel, 3 * u, '#e8710a');
   for (const w of W) {
-    if (w.id === selW) g += fw(w, 0, 'rgba(232,113,10,.55)');
     const L = wallLength(w);
     if (L < 0.05) continue;
     let ang = (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI;

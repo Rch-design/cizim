@@ -7,7 +7,7 @@ import { cm, len, match, wt } from './geometry';
 import { deleteFreeWall, setFreeWallLength, setThickness, setWallType, toggleMerge, type PlanModel } from './model';
 import type { OpeningKind, PlateType, Project, Side, WallType } from './types';
 import { NumInput } from '../ui/NumInput';
-import { wallLength } from './walls';
+import { openSpan, wallLength } from './walls';
 
 type Run = (commit?: boolean) => void;
 
@@ -139,8 +139,9 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
             </select>
           </label>
           <p className="hint">
-            Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları basılı tutup sürükleyerek uzat veya
-            döndür, duvarı gövdesinden basılı tutup sürükleyerek taşı, ölçü yazısına dokunarak cm yaz. Birleşimi kaldırmak için birleşim noktasına dokun.
+            Başlangıç: {free.ja ? 'birleşik' : 'serbest'} · Bitiş: {free.jb ? 'birleşik' : 'serbest'}. Planda turuncu uçları basılı tutup sürükleyerek
+            uzat veya döndür, duvarı gövdesinden basılı tutup sürükleyerek taşı, ölçü yazısına dokunarak cm yaz. Birleşimi kaldırmak için birleşim
+            noktasına dokun.
           </p>
           <button className="btn block danger" onClick={() => (deleteFreeWall(m, free.id), run())}>
             Duvarı sil
@@ -195,6 +196,8 @@ export function WallPanel({ m, run, version }: { m: PlanModel; run: Run; version
 
 export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
   const room = m.p.R[m.c] || m.p.R[0];
+  const W = m.p.W || [];
+  const wall = W.find((q) => q.id === m.selW);
   const [t, setT] = useState<OpeningKind>('Kapı');
   const [side, setSide] = useState<Side>('A');
   const [dir, setDir] = useState(0);
@@ -205,20 +208,34 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
     if (m.sel) setSide(m.sel);
   }, [m.sel]);
 
-  if (!room) return <NoRoom />;
+  if (!room && !wall) return <NoRoom />;
   const add = () => {
-    const used = room.o.filter((a) => a.s === side).reduce((s, a) => s + a.w, 0);
-    if (w > 0 && h > 0 && h <= m.p.h && used + w <= len(room, side)) {
-      room.o.push({ t, s: side, w, h, r: dir });
+    const list = wall ? wall.o || [] : room.o.filter((a) => a.s === side);
+    const [a, b] = wall ? openSpan(m.p.R, W, wall) : [0, len(room, side)];
+    const used = list.reduce((s, o) => s + o.w, 0);
+    if (w > 0 && h > 0 && h <= m.p.h && used + w <= b - a + 1e-6) {
+      if (wall) (wall.o = wall.o || []).push({ t, w, h, r: dir });
+      else room.o.push({ t, s: side, w, h, r: dir });
       setErr('');
       run();
     } else setErr('Sığmıyor: duvarın uzunluğunu ve yüksekliğini kontrol et.');
   };
+  const items = wall ? (wall.o || []).map((o) => ({ o, label: '' })) : room.o.map((o) => ({ o, label: `, ${o.s} duvarı` }));
+  const remove = (i: number) => {
+    if (wall) {
+      wall.o!.splice(i, 1);
+      if (!wall.o!.length) delete wall.o;
+    } else room.o.splice(i, 1);
+    run();
+  };
 
   return (
     <div>
-      <p className="hint top">Seçili oda: {room.n}</p>
-      <LockBox obj={room} what="oda" run={run}>
+      <p className="hint top">
+        {wall ? `Seçili kalem duvarı: ${Math.round(wallLength(wall) * 100)} cm` : `Seçili oda: ${room.n}`}
+        {wall ? ' · yerini değiştirmek için kapıya basılı tutup duvar boyunca sürükle' : ' · kalem duvarına eklemek için önce plandaki duvara dokun'}
+      </p>
+      <LockBox obj={wall || room} what={wall ? 'duvar' : 'oda'} run={run}>
         <div className="grid2">
           <label>
             Tür
@@ -235,14 +252,16 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
               <option value="Pencere">Pencere</option>
             </select>
           </label>
-          <label>
-            Duvar
-            <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-              {(['A', 'B', 'C', 'D'] as Side[]).map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
+          {!wall && (
+            <label>
+              Duvar
+              <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+                {(['A', 'B', 'C', 'D'] as Side[]).map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Genişlik (m)
             <NumInput step="0.01" value={w} onValue={setW} />
@@ -266,10 +285,11 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
         </div>
         {err && <p className="warn">{err}</p>}
         <ul className="list">
-          {room.o.map((o, i) => (
+          {items.map(({ o, label }, i) => (
             <li key={i}>
               <span>
-                {o.t}, {o.s} duvarı: {fmNum(o.w)} × {fmNum(o.h)} m
+                {o.t}
+                {label}: {fmNum(o.w)} × {fmNum(o.h)} m
               </span>
               <span className="row">
                 {o.t === 'Kapı' && (
@@ -277,7 +297,7 @@ export function OpeningsPanel({ m, run }: { m: PlanModel; run: Run }) {
                     Yönü çevir
                   </button>
                 )}
-                <button className="btn small danger" onClick={() => (room.o.splice(i, 1), run())}>
+                <button className="btn small danger" onClick={() => remove(i)}>
                   Sil
                 </button>
               </span>

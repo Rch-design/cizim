@@ -1,5 +1,5 @@
 import { cm, cornerExt, edge, out } from './geometry';
-import type { FreeWall, JoinRef, Pt, Room } from './types';
+import type { FreeWall, JoinRef, Pt, Room, WallOpening } from './types';
 import { SIDES } from './types';
 
 export const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -220,6 +220,34 @@ export function joints(W: FreeWall[]): Joint[] {
 /** Wall length without the parts hidden inside the walls it is joined to. */
 export function effectiveLength(R: Room[], W: FreeWall[], w: FreeWall) {
   return Math.max(0, wallLength(w) - joinHalf(R, W, w.ja, w.a) - joinHalf(R, W, w.jb, w.b));
+}
+
+export interface WallPlaced {
+  o: WallOpening;
+  /** start and end, in m from end a */
+  s0: number;
+  s1: number;
+}
+
+/** Visible span of a pen wall in m from end a, without the parts hidden inside the walls it is joined to. */
+export function openSpan(R: Room[], W: FreeWall[], w: FreeWall): [number, number] {
+  const L = wallLength(w),
+    a = Math.min(joinHalf(R, W, w.ja, w.a), L / 2);
+  return [a, Math.max(a, L - Math.min(joinHalf(R, W, w.jb, w.b), L / 2))];
+}
+
+/** Doors and windows of a pen wall; the ones without a position are spread evenly. */
+export function wallPlaces(R: Room[], W: FreeWall[], w: FreeWall): WallPlaced[] {
+  const list = w.o || [];
+  if (!list.length) return [];
+  const [a, b] = openSpan(R, W, w),
+    gap = Math.max(0, b - a - list.reduce((t, o) => t + o.w, 0)) / (list.length + 1);
+  let q = a + gap;
+  return list.map((o) => {
+    const s0 = o.p === undefined ? q : a + Math.max(0, Math.min(o.p, b - a - o.w));
+    q += o.w + gap;
+    return { o, s0, s1: s0 + o.w };
+  });
 }
 
 /** True when another free wall ends at point p (used to square off L corners). */

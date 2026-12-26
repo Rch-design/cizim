@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { edge, lap, len, places, snap } from './geometry';
 import { addFreeWall, type Drag, type PlanModel } from './model';
 import { insideStair, stairRect } from './stairs';
-import { dist, endPoints, endsAt, followEnd, joints, samePoint, snapPoint, wallLength } from './walls';
+import { dist, endPoints, endsAt, followEnd, joints, openSpan, samePoint, snapPoint, wallLength, wallPlaces } from './walls';
 import { buildPlanSvg, fitBase, viewBox } from './render';
 import { enclosedRegions, type Region } from './regions';
 import type { FreeWall, Opening, Pt, Room, Side } from './types';
@@ -239,6 +239,24 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       }
       return;
     }
+    for (const w of [...W].reverse()) {
+      const L = wallLength(w);
+      if (w.lk || !w.o || L < 0.05) continue;
+      const ux = (w.b[0] - w.a[0]) / L,
+        uy = (w.b[1] - w.a[1]) / L,
+        s = (x - w.a[0]) * ux + (y - w.a[1]) * uy,
+        off = Math.abs((x - w.a[0]) * uy - (y - w.a[1]) * ux),
+        h = wallPlaces(R, W, w).find((q) => s > q.s0 && s < q.s1 && off < w.th / 200 + 8 * k * u);
+      if (h) {
+        m.sel = null;
+        m.selS = null;
+        m.selW = w.id;
+        m.drag = arm({ wOp: { w, o: h.o, d: s - h.s0 } });
+        capture(e);
+        onChange(false);
+        return;
+      }
+    }
     // a press near a wall end grabs that end (the selected wall wins ties); short walls keep a middle to grab
     const cur = W.find((w) => w.id === m.selW);
     let near: { w: FreeWall; end: 'a' | 'b'; d: number } | null = null;
@@ -312,8 +330,9 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         if (insideStair(z, x, y)) {
           m.selS = z.id;
           m.drag = z.lk ? pan() : arm({ moveS: z, dx: x - z.x, dy: y - z.y });
+          // its panel opens on release, only after a short tap: a hold or a drag just moves it
+          m.drag.stairTap = [e.clientX, e.clientY];
           capture(e);
-          onStair?.();
           onChange(false);
           return;
         }
@@ -441,7 +460,13 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       draw();
       return;
     }
-    if (drag.op) {
+    if (drag.wOp) {
+      const { w, o, d } = drag.wOp,
+        L = wallLength(w) || 1,
+        [a, b] = openSpan(R, m.p.W || [], w),
+        s = (x - w.a[0]) * ((w.b[0] - w.a[0]) / L) + (y - w.a[1]) * ((w.b[1] - w.a[1]) / L);
+      o.p = Math.max(0, Math.min(Math.round((s - d - a) * 100) / 100, b - a - o.w));
+    } else if (drag.op) {
       const { op, r, s, d } = drag,
         g = edge(r!, s!);
       op.p = Math.max(0, Math.min(snap((g[0] ? x : y) - d! - g[2]), len(r!, s!) - op.w));
@@ -458,6 +483,18 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         for (const b of [q.y, q.y + q.l]) {
           if (Math.abs(z.y - b) < 0.2) z.y = b;
           if (Math.abs(z.y + l - b) < 0.2) z.y = b - l;
+        }
+      }
+      // faces of straight pen walls, when the stair lies along them: it stops against the face, never inside the wall
+      for (const q of m.p.W || []) {
+        const h = q.th / 200;
+        if (Math.abs(q.a[1] - q.b[1]) < 1e-3 && z.x + w > Math.min(q.a[0], q.b[0]) && z.x < Math.max(q.a[0], q.b[0])) {
+          if (Math.abs(z.y - (q.a[1] + h)) < 0.2) z.y = +(q.a[1] + h).toFixed(3);
+          if (Math.abs(z.y + l - (q.a[1] - h)) < 0.2) z.y = +(q.a[1] - h - l).toFixed(3);
+        }
+        if (Math.abs(q.a[0] - q.b[0]) < 1e-3 && z.y + l > Math.min(q.a[1], q.b[1]) && z.y < Math.max(q.a[1], q.b[1])) {
+          if (Math.abs(z.x - (q.a[0] + h)) < 0.2) z.x = +(q.a[0] + h).toFixed(3);
+          if (Math.abs(z.x + w - (q.a[0] - h)) < 0.2) z.x = +(q.a[0] - h - w).toFixed(3);
         }
       }
     } else if (drag.move) {
@@ -532,6 +569,7 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
       onChange(true);
       return;
     }
+    if (drag?.stairTap && Math.hypot(e.clientX - drag.stairTap[0], e.clientY - drag.stairTap[1]) <= 8) onStair?.();
     if (drag?.tap && !m.pen && Math.hypot(e.clientX - drag.pan![0], e.clientY - drag.pan![1]) <= 8) {
       const j = joints(m.p.W || []).find((q) => samePoint(q.p, drag.tap!));
       if (j) onJoint(j.p);

@@ -1,6 +1,7 @@
 import { fmNum, num } from '../lib/format';
 import { LockBox } from './panels';
 import { addStair, deleteStair, type PlanModel } from './model';
+import { viewBox } from './render';
 import { stairCalc } from './stairs';
 import type { Side, Stair } from './types';
 
@@ -46,7 +47,9 @@ export function StairPanel({ m, run, version }: { m: PlanModel; run: Run; versio
   const S = m.p.S || [];
   const z = S.find((s) => s.id === m.selS);
   const add = () => {
-    addStair(m);
+    // where the user is looking; on phones the panel sheet covers the lower part of the plan
+    const vb = m.base && viewBox(m.base, m.z, m.px, m.py);
+    addStair(m, vb ? [vb[0] + vb[2] / 2, vb[1] + vb[3] * (window.matchMedia('(max-width: 860px)').matches ? 0.28 : 0.5)] : undefined);
     run();
   };
   return (
