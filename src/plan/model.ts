@@ -82,7 +82,7 @@ export function createModel(p: Project): PlanModel {
   copy.S = copy.S || [];
   return {
     p: copy,
-    c: 0,
+    c: -1,
     sel: null,
     pen: false,
     free: false,
@@ -127,7 +127,7 @@ export function undo(m: PlanModel) {
   m.p.K = K;
   m.p.W = W || [];
   m.p.S = S || [];
-  m.c = Math.max(0, Math.min(m.c, R.length - 1));
+  m.c = Math.min(m.c, R.length - 1);
   m.sel = null;
   m.selW = null;
   m.selS = null;
@@ -381,6 +381,17 @@ export function addStair(m: PlanModel, at?: Pt): Stair {
   m.sel = null;
   m.selW = null;
   return z;
+}
+
+/** Turns a stair a quarter turn clockwise (up → right → down → left) around its centre. */
+export function rotateStair(m: PlanModel, id: string) {
+  const z = (m.p.S || []).find((s) => s.id === id);
+  if (!z || z.lk) return;
+  const [x, y, w, l] = stairRect(z);
+  z.dir = ({ A: 'B', B: 'C', C: 'D', D: 'A' } as const)[z.dir];
+  const [, , w2, l2] = stairRect(z);
+  z.x = Math.round((x + (w - w2) / 2) * 100) / 100;
+  z.y = Math.round((y + (l - l2) / 2) * 100) / 100;
 }
 
 export function deleteStair(m: PlanModel, id: string) {

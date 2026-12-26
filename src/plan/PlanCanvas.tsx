@@ -339,6 +339,8 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
     m.selS = null;
     const i = best ? best.i : R.findIndex((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.l);
     if (i < 0) {
+      // a tap on empty space clears the selection, and with it the lock badge
+      m.c = -1;
       m.drag = pan();
       capture(e);
       onChange(false);
@@ -471,32 +473,30 @@ export function PlanCanvas({ m, version, onChange, onDimension, onJoint, onStair
         g = edge(r!, s!);
       op.p = Math.max(0, Math.min(snap((g[0] ? x : y) - d! - g[2]), len(r!, s!) - op.w));
     } else if (drag.moveS) {
-      const z = drag.moveS;
-      z.x = snap(x - drag.dx!);
-      z.y = snap(y - drag.dy!);
-      const [, , w, l] = stairRect(z);
+      const z = drag.moveS,
+        rx = x - drag.dx!,
+        ry = y - drag.dy!,
+        [, , w, l] = stairRect(z),
+        // candidate positions of the stair's left (x) and top (y) edge; the one nearest the pointer wins,
+        // so between two walls the stair goes to whichever it is pushed towards
+        cx: number[] = [],
+        cy: number[] = [];
       for (const q of R) {
-        for (const a of [q.x, q.x + q.w]) {
-          if (Math.abs(z.x - a) < 0.2) z.x = a;
-          if (Math.abs(z.x + w - a) < 0.2) z.x = a - w;
-        }
-        for (const b of [q.y, q.y + q.l]) {
-          if (Math.abs(z.y - b) < 0.2) z.y = b;
-          if (Math.abs(z.y + l - b) < 0.2) z.y = b - l;
-        }
+        for (const a of [q.x, q.x + q.w]) cx.push(a, a - w);
+        for (const b of [q.y, q.y + q.l]) cy.push(b, b - l);
       }
-      // faces of straight pen walls, when the stair lies along them: it stops against the face, never inside the wall
+      // faces of straight pen walls along the stair: it stops against a face, never inside the wall
       for (const q of m.p.W || []) {
         const h = q.th / 200;
-        if (Math.abs(q.a[1] - q.b[1]) < 1e-3 && z.x + w > Math.min(q.a[0], q.b[0]) && z.x < Math.max(q.a[0], q.b[0])) {
-          if (Math.abs(z.y - (q.a[1] + h)) < 0.2) z.y = +(q.a[1] + h).toFixed(3);
-          if (Math.abs(z.y + l - (q.a[1] - h)) < 0.2) z.y = +(q.a[1] - h - l).toFixed(3);
-        }
-        if (Math.abs(q.a[0] - q.b[0]) < 1e-3 && z.y + l > Math.min(q.a[1], q.b[1]) && z.y < Math.max(q.a[1], q.b[1])) {
-          if (Math.abs(z.x - (q.a[0] + h)) < 0.2) z.x = +(q.a[0] + h).toFixed(3);
-          if (Math.abs(z.x + w - (q.a[0] - h)) < 0.2) z.x = +(q.a[0] - h - w).toFixed(3);
-        }
+        if (Math.abs(q.a[1] - q.b[1]) < 1e-3 && rx + w > Math.min(q.a[0], q.b[0]) && rx < Math.max(q.a[0], q.b[0])) cy.push(q.a[1] + h, q.a[1] - h - l);
+        if (Math.abs(q.a[0] - q.b[0]) < 1e-3 && ry + l > Math.min(q.a[1], q.b[1]) && ry < Math.max(q.a[1], q.b[1])) cx.push(q.a[0] + h, q.a[0] - h - w);
       }
+      const pick = (raw: number, list: number[]) => {
+        const best = list.reduce((p, v) => (Math.abs(v - raw) < Math.abs(p - raw) ? v : p), Infinity);
+        return Math.abs(best - raw) < 0.15 ? +best.toFixed(3) : snap(raw);
+      };
+      z.x = pick(rx, cx);
+      z.y = pick(ry, cy);
     } else if (drag.move) {
       const r = drag.move;
       r.x = snap(x - drag.dx!);

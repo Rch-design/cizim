@@ -45,7 +45,7 @@ interface RenderOpts {
   preview?: { a: Pt; b?: Pt; th: number; snapped: boolean } | null;
   S?: Stair[];
   selS?: string | null;
-  /** show lock badges (locked objects, and the open lock of the selection) */
+  /** show the lock badge of the selected object */
   locks?: boolean;
   /** areas closed off by pen walls, labelled like rooms */
   areas?: Region[];
@@ -321,11 +321,11 @@ export function buildPlanSvg({
       `<rect x="-5" y="-1.5" width="10" height="7.5" rx="1.5" fill="${on ? '#fff' : '#1f5f9a'}" pointer-events="none"/></g>`;
     R.forEach((r, i) => {
       const active = i === c && !selW && !selS;
-      if (r.lk || active) g += badge(r.x + r.w - 18 * u, r.y + 18 * u, !!r.lk, active, 'r:' + i);
+      if (active) g += badge(r.x + r.w - 18 * u, r.y + 18 * u, !!r.lk, active, 'r:' + i);
     });
     for (const w of W) {
       const active = w.id === selW;
-      if (!w.lk && !active) continue;
+      if (!active) continue;
       const L = wallLength(w) || 1,
         off = w.th / 200 + 22 * u,
         nx = -(w.b[1] - w.a[1]) / L,
@@ -337,7 +337,7 @@ export function buildPlanSvg({
     }
     for (const z of S) {
       const active = z.id === selS;
-      if (!z.lk && !active) continue;
+      if (!active) continue;
       const [x, y, w] = stairRect(z);
       g += badge(x + w - 14 * u, y + 14 * u, !!z.lk, active, 's:' + z.id);
     }

@@ -18,6 +18,7 @@ import {
   separateAt,
   setFreeWallAngle,
   setFreeWallLength,
+  rotateStair,
   toggleLock,
   undo,
   type PlanModel,
@@ -86,6 +87,7 @@ export function PlanEditor({ project }: { project: Project }) {
       const w = (p.W || []).find((x) => x.id === m.selW);
       if (w) setAng({ id: w.id, deg: wallAngle(w), free: !!w.fa });
     },
+    rotate: () => m.selS && (rotateStair(m, m.selS), run()),
     lock: () => toggleLock(m) && (run(), flash(selection(m)?.v.lk ? 'Kilitlendi' : 'Kilit açıldı')),
   };
 
@@ -460,7 +462,7 @@ function SelectionBar({
 }: {
   m: PlanModel;
   note: string;
-  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove' | 'lock' | 'angle', () => unknown>;
+  actions: Record<'copy' | 'paste' | 'duplicate' | 'remove' | 'lock' | 'angle' | 'rotate', () => unknown>;
 }) {
   const s = selection(m);
   const name = !s
@@ -488,6 +490,11 @@ function SelectionBar({
       {s?.k === 'wall' && (
         <button className="btn small" disabled={!!s.v.lk} onClick={actions.angle} title="Duvarın açısını değiştir">
           ∠ {Math.round(wallAngle(s.v))}°{s.v.fa ? ' serbest' : ''}
+        </button>
+      )}
+      {s?.k === 'stair' && (
+        <button className="btn small" disabled={!!s.v.lk} onClick={actions.rotate} title="Merdiveni çeyrek tur döndür">
+          ⟳ Döndür {({ A: '↑', B: '→', C: '↓', D: '←' } as const)[s.v.dir]}
         </button>
       )}
       <button className="btn small" disabled={!s} aria-pressed={!!s?.v.lk} onClick={actions.lock} title={s?.v.lk ? 'Kilidi aç' : 'Kilitle: taşınamaz, boyutu değişmez, silinemez'}>
